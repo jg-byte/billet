@@ -257,20 +257,28 @@ fn addresses_are_ip_endpoints_or_absolute_paths() {
     assert_eq!(Address::Unix("/run/x.sock".into()).port(), None);
 }
 
-/// A fresh directory for Unix sockets, private to the test.
-fn socket_dir(test: &str) -> tempfile::TempDir {
-    // tempfile creates directories with mode 0700.
-    tempfile::Builder::new()
+/// A fresh directory for Unix sockets, private to the test, and the right to
+/// bind them. `bind` sets the umask, which every thread shares, so tests that
+/// bind Unix sockets take turns.
+fn socket_dir(test: &str) -> (std::sync::MutexGuard<'static, ()>, tempfile::TempDir) {
+    use std::os::unix::fs::PermissionsExt;
+    static UMASK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let turn = UMASK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = tempfile::Builder::new()
         .prefix(&format!("billet-{test}-"))
+        .permissions(std::fs::Permissions::from_mode(0o700))
         .tempdir()
-        .unwrap()
+        .unwrap();
+    (turn, dir)
 }
 
 #[test]
 #[cfg_attr(miri, ignore = "requires Linux sockets")]
 fn unix_sockets_are_bound_with_their_mode_and_replace_stale_ones() {
     use std::os::unix::fs::{FileTypeExt, PermissionsExt};
-    let scratch = socket_dir("unix");
+    let (_turn, scratch) = socket_dir("unix");
     let dir = scratch.path();
     let path = dir.join("d.sock");
     let spec = Socket {
@@ -529,7 +537,7 @@ fn packet_sockets_name_an_ethertype_and_a_device() {
 #[test]
 #[cfg_attr(miri, ignore = "requires Linux sockets")]
 fn seqpacket_sockets_listen() {
-    let scratch = socket_dir("seqpacket");
+    let (_turn, scratch) = socket_dir("seqpacket");
     let path = scratch.path().join("s.sock");
     let spec = Socket {
         protocol: Protocol::Seqpacket,
