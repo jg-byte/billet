@@ -208,8 +208,8 @@ reload, shutdown and denial of access outside the service's role.
   using `sockets`. Billet binds those sockets in the launcher's network
   namespace before switching namespaces.
 
-These are deployment considerations. Neither daemon has a tested profile
-in this repository yet.
+These are deployment considerations. See the
+[hostapd example](../examples/hostapd.json).
 
 ## Roadmap
 
