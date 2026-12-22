@@ -1,75 +1,72 @@
 # Confinement Spec Reference
 
-A `billet` spec is a JSON object passed to `billet --spec <FILE> -- <CMD> [ARGS...]`.
-Every field is validated and seccomp BPF is compiled before any process state is
-mutated. Unknown fields are rejected (`deny_unknown_fields`).
+A spec is a JSON object that `billet --spec FILE -- CMD [ARGS...]` applies before it
+runs the command. Billet validates every field and compiles the seccomp filter
+before it changes any process state. Unknown fields are errors.
 
-A machine-readable JSON Schema (Draft 2020-12) is shipped at
-[spec.schema.json](spec.schema.json). Because `billet` rejects unknown keys at
-runtime, associate the schema in your editor settings rather than adding a
-`"$schema"` key to the spec file.
+[spec.schema.json](spec.schema.json) is a JSON Schema (Draft 2020-12) for
+editors. Associate it in the editor's settings: a `"$schema"` key in the spec is
+an unknown field.
 
 ## Execution Order
 
-When `billet --spec <FILE> -- <CMD>` runs, layers are applied irreversibly in
-this fixed order:
+Billet applies a spec in this order:
 
-0. `sockets` (bound in Billet's first process, before namespaces, while it still
-   has the supervisor's privileges and network namespace)
-1. `namespaces` / `cgroup` (when present, spawns a built-in PID 1 reaper and
-   enters PID, IPC, mount, UTS, and optionally network namespaces + cgroup v2)
-2. `keepFds` (marks all inherited descriptors ≥ 3 `CLOEXEC`, then verifies and
-   clears `CLOEXEC` on allowlisted pipes/sockets; declared `sockets` are
-   rechecked and kept), then `oomScoreAdj`
-3. `chroot`
-4. `creds`
-5. Process hardening (`PR_SET_DUMPABLE=0`, `RLIMIT_CORE=0`, `RLIMIT_RTPRIO=0`
-   unless set, `rlimits`, `umask`, `cwd`, `mdwe`), then every signal is reset
-   to its default and unblocked
-6. `landlock`
-7. `seccomp` / `seccompPresets`
-8. `clearEnv` / `envFiles` / `env` (then `LISTEN_*` when `sockets` are declared) and `execve`; `envFiles` are read before step 3
+1. `sockets` are bound with Billet's own privileges and network namespace.
+2. `namespaces` and `cgroup` are entered, under a PID 1 that Billet provides.
+3. `envFiles` are read.
+4. `keepFds` and `sockets` descriptors are checked and kept, and every other
+   descriptor from 3 up is closed at `execve`.
+5. `oomScoreAdj` is set.
+6. `chroot` is entered.
+7. `creds` are applied.
+8. Process settings are applied: no core dumps (`PR_SET_DUMPABLE=0`,
+   `RLIMIT_CORE=0`), `RLIMIT_RTPRIO=0` unless set, `rlimits`, `umask`, `cwd` and
+   `mdwe`.
+9. [Signals](#signals) are reset.
+10. `landlock` is enforced.
+11. `seccomp` or `seccompPresets` is installed.
+12. The environment is set (`clearEnv`, `envFiles`, `env`, then `LISTEN_*` for
+    `sockets`), and the command is executed.
 
 A spec must declare at least one confinement layer (`namespaces`, `cgroup`,
 `chroot`, `creds`, `landlock`, `seccomp`, or `seccompPresets`).
 
 ## Process lifetime and trust assumptions
 
-Start Billet as a fresh process with trusted arguments, environment, standard
-streams and explicitly passed descriptors. Keep the spec, manifests, executable
-and their parent directories under administrative control. Publish configuration
-updates by atomic replacement. A pinned file descriptor preserves object
-identity, but another writer can still change the contents of an ordinary file.
+Billet trusts its arguments, environment, standard streams and the descriptors
+passed to it. Keep the spec, manifests, environment files, executable and their
+parent directories writable only by administrators, and replace configuration
+files atomically.
 
 | Launch mode | Processes that remain after startup |
 | --- | --- |
 | Spec without `namespaces` or `cgroup` | The daemon replaces Billet and keeps its PID. |
-| Spec with either section, or `billet ns` | The outer Billet process waits for namespace PID 1. PID 1 reaps orphans and waits for the main daemon, initially PID 2. |
+| Spec with either section, or `billet ns` | Billet, and a PID 1 in the new PID namespace that reaps orphans and waits for the daemon. |
 
-Run the main daemon in the foreground. The outer process and PID 1 relay
-`TERM`, `INT`, `HUP`, `QUIT`, `USR1` and `USR2` to the main process. The
-daemon coordinates graceful shutdown of its workers. When it exits, PID 1
-exits and Linux terminates remaining processes in that PID namespace.
-The service manager owns restarts. The internal readiness byte tells the
-outer process when it can forward signals. It says nothing about application
-health or whether the daemon is accepting requests.
-
-For a supervised spec, both stages compile the same JSON. The outer stage
-passes a [sealed memory file](https://man7.org/linux/man-pages/man2/memfd_create.2.html)
-across exec. This also works when `privateTmp` covers the original file.
-Manifests and environment files are separate inputs read during setup.
-
-The single-thread requirement ends at daemon exec. The `threads` preset
-permits workers, `spawn` permits child processes, and `service` includes
-both. `pidsMax` counts PID 1 and every task in the service, including
-threads. `cpus` selects eligible CPUs. `cpuQuotaPercent` limits aggregate CPU
-time, so 200 gives the entire group up to two CPUs' worth of time.
+Run the daemon in the foreground. When it exits, PID 1 exits and Linux ends any
+process left in the PID namespace. Billet does not restart a daemon or check its
+health.
 
 Both `RLIMIT_CORE` limits remain zero across exec. A normal
 [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) resets
 dumpability, and Linux ignores the size limit for
 [piped core dumps](https://man7.org/linux/man-pages/man5/core.5.html).
 Check the host's core collector policy before running a service with secrets.
+
+### Signals
+
+A daemon starts with every signal at its default action and none blocked,
+whatever launched Billet. `nohup` therefore does not keep it running after its
+terminal closes. Use `setsid` or a service manager:
+
+```sh
+setsid billet --spec spec.json -- CMD </dev/null >service.log 2>&1 &
+```
+
+With `namespaces` or `cgroup`, or under `billet ns`, Billet relays `TERM`,
+`INT`, `HUP`, `QUIT`, `USR1` and `USR2` to the daemon. It does not relay them to
+the daemon's other processes.
 
 ## Top-Level Fields
 
@@ -99,7 +96,8 @@ Check the host's core collector policy before running a service with secrets.
 
 Each entry is an absolute path, or `-` and a path for a file that may be
 missing. Billet reads the files when it starts, as root and before `chroot`,
-so a file of secrets readable only by root works. Later files override earlier
+so a file of secrets readable only by root works. With `privateTmp`, a file
+under `/tmp` is hidden. Later files override earlier
 ones, and `env` overrides them all, so a value in the spec is fixed. This is the
 opposite of systemd, where a file overrides `Environment=`. With `clearEnv`, the
 files replace the inherited environment.
@@ -128,9 +126,8 @@ group or others. A file may not set `LISTEN_*` when the spec has `sockets`.
 An empty object (`"namespaces": {}`) isolates PID, IPC, mount, and UTS while
 sharing the host network namespace.
 
-After mounting private filesystems, Billet reopens the working directory
-in the new mount tree. If the mount hid the inherited directory, Billet
-changes to `/`. An explicit `cwd` still applies later.
+If a private mount hides the inherited working directory, Billet changes to `/`.
+An explicit `cwd` still applies later.
 
 ## `cgroup`
 
@@ -146,20 +143,18 @@ changes to `/`. An explicit `cwd` still applies later.
 | `memoryHigh` | integer | omitted | Bytes above which the group is throttled and reclaimed (`memory.high`, ≥ 1, at most `memoryMax`). |
 | `oomGroup` | boolean | `false` | Have the OOM killer kill the whole group together (`memory.oom.group`). |
 
-`root` must be a cgroup v2 mount. Reserve each service name for Billet.
-The parent lock serializes creation and removal. A second lock protects the
-service directory even before the first process joins. These locks are
-[advisory](https://man7.org/linux/man-pages/man2/flock.2.html). Other managers
-and the daemon must have no authority to change those entries. PID 1 joins
-by writing to `cgroup.procs` opened under the same directory descriptor that
-received the limits. Cleanup on exit is best effort. A hard kill of the
-outer process can leave an empty cgroup for the next launch to reclaim.
+`root` must already be a cgroup v2 mount. Billet enables the controllers its
+limits use (`memory`, `pids`, `cpu`, `cpuset`) in `root`'s
+`cgroup.subtree_control`, leaves the others as they are, and fails if the kernel
+does not offer one of them there.
 
-Billet checks the cgroup filesystem type and does not mount it
-(mount it at boot, as init systems do for `/proc` and `/sys`). Before creating
-the service's cgroup, Billet enables in `root`'s `cgroup.subtree_control` the
-controllers its limits use (`memory`, `pids`, `cpu`, `cpuset`) and leaves the
-others as they are. It fails if the kernel does not offer one of them there.
+Reserve each service name for Billet. Its locks on the cgroup are
+[advisory](https://man7.org/linux/man-pages/man2/flock.2.html), so other
+managers and the daemon must not be able to change those directories. If Billet
+itself is killed, an empty cgroup can remain until the next launch.
+
+`pidsMax` counts PID 1 and every process and thread of the service.
+`cpuQuotaPercent` limits total CPU time: 200 is two CPUs' worth.
 
 ### CPU pinning
 
@@ -189,21 +184,18 @@ cgroups: steer them with `/proc/irq/*/smp_affinity` and RPS.
 | `manifests` | array | `[]` | Files listing one absolute path per line `{ "path": "/...", "access": "rx" \| "ro" \| "rw" }`. |
 | `tmpfsSize` | integer | `1048576` | `tmpfs` size in bytes (≥ 4096). Valid only when `mounts` or `manifests` is non-empty. |
 
-When `mounts` and `manifests` are both empty, `billet` enters `root` directly
-as an existing directory. Otherwise it creates a private mount namespace,
-mounts a `tmpfs` at `root`, bind-mounts
-each entry (`nosuid`, plus `nodev` outside `/dev`, `noexec` unless `"rx"`,
-`ro` unless `"rw"`), and makes the `tmpfs` root read-only.
+When `mounts` and `manifests` are both empty, Billet enters `root` as an existing
+directory. Otherwise it creates a private mount namespace, mounts a `tmpfs` at
+`root`, bind-mounts each entry, and makes the `tmpfs` root read-only. Mounts are
+`nosuid`, `nodev` outside `/dev`, `noexec` unless `"rx"`, and read-only unless
+`"rw"`. An entry's submounts are not included.
 
-Neither `root` nor any entry may contain a symlink in any component: Billet
-refuses the spec before exec. Name the real path: on a distribution with a
-merged `/usr`, grant `/usr/lib` rather than its symlink `/lib`. Each entry is opened once, and its mount point is
-looked up one directory at a time beneath the new root. Billet then clones
-the entry without its submounts (`open_tree`), sets the clone's flags while
-it is detached (`mount_setattr`), and attaches it (`move_mount`). A mount
-therefore never appears with weaker flags, and renaming or replacing a path
-during setup cannot change what is mounted or where. Billet enters the
-`tmpfs` through the same descriptor, without looking `root` up again.
+Neither `root` nor any entry may contain a symlink in any component. Name the
+real path: on a distribution with a merged `/usr`, grant `/usr/lib` rather than
+its symlink `/lib`.
+
+A mount never appears with weaker flags, and renaming or replacing a path during
+setup does not change what is mounted or where.
 
 ## `creds`
 
@@ -255,10 +247,8 @@ Case-insensitive, with an optional `secbit_` prefix:
 
 ## `landlock`
 
-At startup, Billet opens each grant and `resolveUnix` target with
-[`openat2(RESOLVE_NO_SYMLINKS)`](https://man7.org/linux/man-pages/man2/openat2.2.html).
-Use the real path for every component. The descriptor used to inspect
-the object is also used to install its rule.
+Grant and `resolveUnix` paths may not contain a symlink in any component. Use the
+real path.
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -291,19 +281,17 @@ Standard OCI runtime-spec `linux.seccomp` object (mutually exclusive with
 
 Policy invariants enforced at compile time:
 
-- **Default-deny only:** `defaultAction` rejects `SCMP_ACT_ALLOW`,
-  `SCMP_ACT_LOG`, `SCMP_ACT_TRACE`, and `SCMP_ACT_NOTIFY`. Because
-  `SCMP_ACT_LOG` permits the syscall to execute, `billet` does not allow it as
-  a default action. Explicit per-syscall rules may use `SCMP_ACT_LOG` or
-  `SCMP_ACT_TRACE` for non-forbidden syscalls when you want to audit specific
-  calls explicitly.
+- **Default-deny only:** `defaultAction` may not be `SCMP_ACT_ALLOW`,
+  `SCMP_ACT_LOG`, `SCMP_ACT_TRACE` or `SCMP_ACT_NOTIFY`. Rules for single
+  syscalls may use `SCMP_ACT_LOG` and `SCMP_ACT_TRACE`, which both let the call
+  run.
 - **Forbidden syscalls:** No rule may permit (`ALLOW`, `LOG`, or `TRACE`) any
   syscall in [`seccomp::NEVER`](../src/seccomp.rs) (`ptrace`, `bpf`, `mount`,
   `pivot_root`, `init_module`, `kexec_load`, `userfaultfd`, `io_uring_setup`,
   etc.).
 - **Cross-architecture safety:** Syscall names unknown on all supported
   architectures (`x86_64`, `aarch64`) are rejected; architecture-specific names
-  present on the other architecture are skipped cleanly.
+  present on the other architecture are skipped.
 
 ## `seccompPresets`
 
@@ -377,10 +365,9 @@ limits) or `{ "soft": N, "hard": M }` with `soft <= hard`:
 | `rtprio` | `RLIMIT_RTPRIO` |
 | `msgqueue` | `RLIMIT_MSGQUEUE` |
 
-`RLIMIT_CORE` is always set to `0` and cannot be overridden. `RLIMIT_RTPRIO`
-is set to `0` unless `rtprio` is given: `cpu.max` does not limit real-time
-threads, so one running away at real-time priority would take over its CPU. Because `rlimits`
-runs after `creds`, raising a hard limit above the inherited hard limit requires
+`RLIMIT_CORE` is always `0`. `RLIMIT_RTPRIO` is `0` unless `rtprio` is given,
+because `cpu.max` does not limit real-time threads. `rlimits` are applied after
+`creds`, so raising a hard limit above the inherited one requires
 `CAP_SYS_RESOURCE`.
 
 ## `sockets`
@@ -463,9 +450,8 @@ once started, with a seccomp filter that refuses:
 - every way to copy a descriptor: `dup`, `dup2`, `dup3`,
   `fcntl(F_DUPFD*)`, `socketpair`, new Unix sockets, `pidfd_getfd`.
 
-A daemon can apply these restrictions to itself after startup. For packet
-sockets, take the receive filter from the daemon version you deploy.
-The daemon can check the exact instructions and refuse a mismatched filter.
+Take a packet socket's receive filter from the daemon version you deploy: a daemon
+can check the exact instructions and refuse a different filter.
 
 ### Passing two listeners to one service
 
@@ -512,20 +498,16 @@ billet import [--socket UNIT] [--bind-tcp PORTS|none] [--connect-tcp PORTS|none]
 
 ### `--debug`
 
-With `namespaces` or `cgroup`, Billet's PID 1 sees the command exit. With
-`--debug`, when the command was killed by its seccomp filter (status 159), it
-says so on standard error and points to `billet explain`. Without `--debug`
-Billet adds nothing to the command's output, so production logs do not describe
-the confinement. Without a PID 1 Billet has executed the command and cannot
-report anything; the kernel log still has each kill.
+Reports a seccomp kill (status 159) on standard error and points to
+`billet explain`. It needs `namespaces` or `cgroup`: otherwise the command has
+replaced Billet, and only the kernel log has the kill.
 
 ### `--allow-root`
 
-`billet ns` has no `creds`: the command runs with Billet's own UIDs, GIDs and
-capabilities. When Billet's real, effective or saved UID is 0, `billet ns`
-refuses to start without `--allow-root`, so that a root command is a stated
-choice, as `allowRoot` makes it in a spec. To run the command under another account, use a spec with
-`namespaces` and `creds` instead.
+`billet ns` runs the command with Billet's own UIDs, GIDs and capabilities. When
+Billet's real, effective or saved UID is 0, it refuses to start without
+`--allow-root`. To run the command under another account, use a spec with
+`namespaces` and `creds`.
 
 ### `billet explain`
 
