@@ -839,15 +839,15 @@ pub(crate) fn spawn_init(
     cmd.spawn()
 }
 
-/// The highest signal number on both supported architectures.
+/// Linux numbers its signals from 1 to this.
 const KERNEL_SIGNALS: i32 = 64;
 
 /// The kernel's `struct sigaction`, which differs from libc's.
 #[repr(C)]
 struct KernelSigaction {
     handler: libc::sighandler_t,
-    flags: libc::c_ulong,
-    restorer: usize,
+    flags: u64,
+    restorer: u64,
     mask: u64,
 }
 

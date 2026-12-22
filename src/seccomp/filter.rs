@@ -57,8 +57,11 @@ pub const NATIVE: Abi = Abi::AARCH64;
 /// The ABI of the build target: what [`Filters::compile`] installs.
 #[cfg(target_arch = "x86_64")]
 pub const NATIVE: Abi = Abi::X86_64;
-#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
-compile_error!("billet supports only aarch64 and x86_64 seccomp targets");
+#[cfg(not(all(
+    target_pointer_width = "64",
+    any(target_arch = "aarch64", target_arch = "x86_64")
+)))]
+compile_error!("billet is 64-bit only: build for x86_64 or aarch64");
 
 /// An argument comparison, as OCI's `SCMP_CMP_*` operators define them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

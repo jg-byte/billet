@@ -58,7 +58,7 @@ Billet needs the privileges for the setup the policy requests.
 ## Build
 
 - Linux 6.12 or later, with seccomp and Landlock
-- x86-64 or ARM64
+- 64-bit only: x86-64 or ARM64
 - [Rust 1.100.1 or later](Cargo.toml)
 
 ```sh
