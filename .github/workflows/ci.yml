@@ -54,6 +54,7 @@ jobs:
           shellcheck scripts/*.sh
           python3 -m py_compile scripts/*.py
           bash scripts/test-ci-scope.sh
+          python3 scripts/test-test-report.py
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           python3 -m json.tool docs/spec.schema.json > /dev/null
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -62,13 +63,37 @@ jobs:
           path: ~/.cargo/registry/cache
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
-      - name: Check Rust and examples
-        if: contains(steps.select.outputs.checks, 'rust')
+      # Each check runs even if an earlier one failed, to report every problem at once.
+      - name: Format
+        if: ${{ !cancelled() && contains(steps.select.outputs.checks, 'rust') }}
         run: |
-          cargo fmt --all -- --check
-          make check
-          cargo clippy --locked --target x86_64-unknown-linux-musl --all-targets -- -D warnings
-          make test check-examples
+          cargo fmt --all -- --check || {
+            echo "::error title=Formatting::Run 'cargo fmt --all' and commit the result."
+            exit 1
+          }
+      - name: Lint
+        if: ${{ !cancelled() && contains(steps.select.outputs.checks, 'rust') }}
+        run: make lint
+      - name: Lint for musl
+        if: ${{ !cancelled() && contains(steps.select.outputs.checks, 'rust') }}
+        run: cargo clippy --locked --target x86_64-unknown-linux-musl --all-targets -- -D warnings
+      - name: Documentation
+        if: ${{ !cancelled() && contains(steps.select.outputs.checks, 'rust') }}
+        run: make doc
+      - name: Tests
+        if: ${{ !cancelled() && contains(steps.select.outputs.checks, 'rust') }}
+        run: make test
+      - name: Example policies
+        if: ${{ !cancelled() && contains(steps.select.outputs.checks, 'rust') }}
+        run: make check-examples
+      - name: Tests as root
+        if: ${{ !cancelled() && contains(steps.select.outputs.checks, 'rust') }}
+        # sudo needs a shell without no_new_privs.
+        shell: bash
+        run: |
+          # Service accounts in the tests must be able to reach the binaries.
+          sudo install -d -o "$USER" /srv/billet-target
+          CARGO_TARGET_DIR=/srv/billet-target make test-root
 
   full:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Run `cargo test` and report what failed, what was skipped and why.
+
+Usage: test-report.py [--title TEXT] -- cargo test [ARGS...]
+
+In GitHub Actions it also writes the job summary and marks each failing line.
+"""
+
+import argparse
+from collections import defaultdict
+import os
+import re
+import subprocess
+import sys
+
+SUITE = re.compile(r"^\s+(?:Running (?:unittests )?(\S+) \(.*\)|Doc-tests (\S+))$")
+RESULT = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored;")
+BLOCK = re.compile(r"^---- (\S+)(?: - .*)? stdout ----$")
+PANIC = re.compile(r"panicked at ([^\s:]+):(\d+):\d+:$", re.M)
+SKIPPED = re.compile(r"^skipped: (.*)")
+PARTLY = re.compile(r"^skipped (.*)")
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+class Suite:
+    def __init__(self, name):
+        self.name = name
+        self.lines = []
+        self.passed = self.failed = 0
+        self.finished = False
+        self.blocks = {"successes": {}, "failures": {}}
+        self.section = self.block = None
+
+    def feed(self, line):
+        self.lines.append(line)
+        if line in ("successes:", "failures:"):
+            self.section, self.block = line[:-1], None
+        elif found := RESULT.match(line):
+            self.passed, self.failed = int(found[1]), int(found[2])
+            self.finished = True
+            self.section = self.block = None
+        elif self.section and (found := BLOCK.match(line)):
+            self.block = self.blocks[self.section].setdefault(found[1], [])
+        elif self.block is not None:
+            self.block.append(line)
+
+    def failures(self):
+        for test, lines in self.blocks["failures"].items():
+            yield test, "\n".join(lines).strip()
+
+    def skips(self, pattern=SKIPPED):
+        for test, lines in self.blocks["successes"].items():
+            if found := next(filter(None, map(pattern.match, lines)), None):
+                yield test, found[1]
+
+
+def run(command):
+    """Run `command`, passing build output through, and return its suites."""
+    suites = []
+    env = {name: value for name, value in os.environ.items() if name != "RUST_TEST_NOCAPTURE"}
+    child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, errors="replace", env=env)
+    for raw in child.stdout:
+        line = ANSI.sub("", raw.rstrip("\n"))
+        if found := SUITE.match(line):
+            suites.append(Suite(found[1] or f"doc tests of {found[2]}"))
+            print(f"Testing {suites[-1].name}", flush=True)
+        elif suites and not suites[-1].finished:
+            suites[-1].feed(line)
+            if "has been running for over" in line:
+                print(f"  {line}", flush=True)
+        elif line:
+            print(raw, end="", flush=True)
+    return child.wait(), suites
+
+
+def rerun(suite, test):
+    name = suite.name
+    if name.startswith("doc tests"):
+        return "cargo test --locked --doc"
+    target = "--lib" if name == "src/lib.rs" else f"--test {name.split('/')[1].removesuffix('.rs')}"
+    if name == "src/main.rs":
+        target = "--bins"
+    return f"cargo test --locked {target} {test} -- --exact"
+
+
+def indent(text, by="    "):
+    return "\n".join(by + line if line else line for line in text.splitlines())
+
+
+def by_reason(suites, pattern=SKIPPED):
+    reasons = defaultdict(list)
+    for suite in suites:
+        for test, reason in suite.skips(pattern):
+            reasons[reason].append(f"{suite.name}: {test}")
+    return sorted(reasons.items(), key=lambda item: (-len(item[1]), item[0]))
+
+
+def table(suites):
+    for suite in suites:
+        skipped = len(list(suite.skips()))
+        if suite.passed or suite.failed or not suite.finished:
+            yield suite.name, suite.passed - skipped, skipped, suite.failed, suite.finished
+
+
+def report(suites, title):
+    """The plain text report."""
+    rows = list(table(suites))
+    width = max([len(row[0]) for row in rows] + [5])
+    out = []
+    for heading, pattern in (("Skipped, so not tested here:", SKIPPED),
+                             ("Partly skipped:", PARTLY)):
+        if reasons := by_reason(suites, pattern):
+            out += ["", heading] + [f"  {len(tests):3}  {reason}" for reason, tests in reasons]
+    for suite in suites:
+        for test, output in suite.failures():
+            out += ["", f"FAILED {suite.name}: {test}", indent(output),
+                    f"  Run it again: {rerun(suite, test)}"]
+        if not suite.finished:
+            out += ["", f"FAILED {suite.name}: stopped before finishing. Its output:",
+                    indent("\n".join(suite.lines))]
+    out += ["", title, f"  {'':{width}}  passed  skipped  failed"]
+    for name, passed, skipped, failed, finished in rows:
+        note = "" if finished else "  did not finish"
+        out.append(f"  {name:{width}}  {passed:6}  {skipped:7}  {failed:6}{note}")
+    totals = [sum(row[i] for row in rows) for i in (1, 2, 3)]
+    out.append(f"  {'total':{width}}  {totals[0]:6}  {totals[1]:7}  {totals[2]:6}")
+    return "\n".join(out)
+
+
+def fenced(text):
+    fence = "`" * max([3] + [len(run) + 1 for run in re.findall("`+", text)])
+    return f"{fence}text\n{text}\n{fence}"
+
+
+def summary(suites, title, status):
+    """The Markdown job summary."""
+    rows = list(table(suites))
+    out = [f"## {title}: {'passed' if status == 0 else 'failed'}", ""]
+    if not rows:
+        return "\n".join(out + ["The tests did not start. See the log for the build error.", ""])
+    out += ["| Suite | Passed | Skipped | Failed |", "| --- | ---: | ---: | ---: |"]
+    for name, passed, skipped, failed, finished in rows:
+        out.append(f"| `{name}` | {passed} | {skipped} | {failed if finished else 'did not finish'} |")
+    for suite in suites:
+        for test, output in suite.failures():
+            out += ["", f"### Failed: `{test}`", "", fenced(output), "", "Run it again:", "",
+                    fenced(rerun(suite, test))]
+        if not suite.finished:
+            out += ["", f"### `{suite.name}` stopped before finishing", "",
+                    fenced("\n".join(suite.lines[-60:]))]
+    if reasons := by_reason(suites):
+        count = sum(len(tests) for _, tests in reasons)
+        out += ["", f"<details><summary>{count} skipped, so not tested here</summary>", ""]
+        for reason, tests in reasons:
+            out += [f"- {reason}"] + [f"  - `{test}`" for test in tests]
+        out += ["", "</details>"]
+    return "\n".join(out) + "\n"
+
+
+def annotations(suites):
+    """Workflow commands that mark each failing line in the pull request."""
+    def escape(text, extra=""):
+        for char in "%\r\n" + extra:
+            text = text.replace(char, f"%{ord(char):02X}")
+        return text
+
+    for suite in suites:
+        for test, output in suite.failures():
+            where = PANIC.search(output)
+            place = f"file={escape(where[1], ',:')},line={where[2]}," if where else ""
+            detail = output[where.end():].strip() if where else output
+            yield f"::error {place}title={escape(test, ',:')} failed::{escape(detail[:2000] or test)}"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--title", default="Tests")
+    parser.add_argument("command", nargs="+")
+    args = parser.parse_args()
+    status, suites = run([*args.command, "--no-fail-fast", "--", "--show-output"])
+    if suites:
+        print(report(suites, args.title), flush=True)
+    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(path, "a", encoding="utf-8") as file:
+            file.write(summary(suites, args.title, status))
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for line in annotations(suites):
+            print(line)
+    sys.exit(status)
+
+
+if __name__ == "__main__":
+    main()
