@@ -26,8 +26,9 @@ and firewall rule, not only the Wi-Fi.
 ## Before starting
 
 - Create a dedicated user and group, and set their IDs in `creds`.
-- Make `/etc/hostapd/hostapd.conf` readable by that group and by no other users,
-  because it can hold the Wi-Fi password.
+- Make `/etc/hostapd/hostapd.conf` readable only by that user (mode `0400`),
+  because it can hold the Wi-Fi password. Do not give the group access: members
+  can include `hostapd_cli` users.
 - Create `/run/hostapd` at boot, owned by that user and group.
 - Set `ctrl_interface=/run/hostapd` in `hostapd.conf`.
 - Remove `ctrl_interface_group` from `hostapd.conf`.
@@ -40,7 +41,7 @@ killed.
 
 The setting is not needed here. New control sockets belong to the group in
 `creds.gid`, and hostapd gives that group access. Users who run `hostapd_cli` need
-to be members of it.
+to be members of it. Members can control the access point.
 
 ## Settings that may need more access
 
