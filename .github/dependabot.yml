@@ -28,8 +28,9 @@ updates:
         patterns:
           - "*"
 
+  # "/" covers the workflows only. List each shared action that pins a version.
   - package-ecosystem: github-actions
-    directory: /
+    directories: [/, /.github/actions/cargo-cache]
     schedule:
       interval: weekly
     cooldown:
