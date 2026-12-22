@@ -83,7 +83,8 @@ part of the required status.
 
 [Full checks](workflows/full.yml) run every Monday, on manual runs and
 before releases. They add Nix and Kani. Container jobs require
-rootless Podman. Only `main` caches the Nix store and verifier image.
+rootless Podman. Only `main` saves the Nix store and verifier image; the
+Nix build of a pull request starts from the store that `main` saved.
 
 [Dependency checks](workflows/deny.yml) run daily and on dependency changes.
 In public repositories, [CodeQL](workflows/codeql.yml) scans Rust and GitHub
