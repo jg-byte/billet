@@ -13,6 +13,7 @@ concurrency:
 
 jobs:
   verify:
+    name: Read the version
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -25,7 +26,8 @@ jobs:
         run: |
           echo "::error::Releases are cut from main"
           exit 1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Read the version
@@ -35,13 +37,22 @@ jobs:
           >> "$GITHUB_OUTPUT"
 
   ci:
+    name: CI
     needs: verify
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
 
+  full:
+    name: Full checks
+    needs: verify
+    permissions:
+      contents: read
+    uses: ./.github/workflows/full.yml
+
   binaries:
-    needs: ci
+    name: Build static binaries (${{ matrix.runner }})
+    needs: [ci, full]
     # Artifact attestations and arm64 runners are free only for public repositories.
     if: github.event.repository.visibility == 'public'
     strategy:
@@ -54,16 +65,19 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/rootless
+      - name: Set up rootless Podman
+        uses: ./.github/actions/rootless
       - name: Build the static binaries
         run: |
           mkdir dist
           out="$RUNNER_TEMP$(bash scripts/ci-nix.sh build --no-link --print-out-paths .#static)"
           for bin in "$out"/bin/*; do cp "$bin" "dist/$(basename "$bin")-$(uname -m)-linux"; done
-      - id: attest
+      - name: Attest where the binaries were built
+        id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*-linux
@@ -71,7 +85,8 @@ jobs:
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: cp "$BUNDLE" "dist/billet-$(uname -m)-linux.sigstore.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Hand the binaries to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binaries-${{ runner.arch }}
           path: dist/
@@ -79,9 +94,11 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: [verify, ci, binaries]
+    name: Tag and publish the release
+    needs: [verify, ci, full, binaries]
     if: >-
       !cancelled() && needs.verify.result == 'success' && needs.ci.result == 'success' &&
+      needs.full.result == 'success' &&
       (needs.binaries.result == 'success' ||
        (github.event.repository.visibility == 'private' && needs.binaries.result == 'skipped'))
     runs-on: ubuntu-24.04
@@ -89,7 +106,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - if: needs.binaries.result == 'success'
+      - name: Fetch the binaries
+        if: needs.binaries.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: binaries-*

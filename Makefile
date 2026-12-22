@@ -2,7 +2,7 @@
 
 MUSL_TARGET ?= $(shell uname -m)-unknown-linux-musl
 
-.PHONY: build build-static test test-musl check check-examples kani miri asan clean
+.PHONY: build build-static test test-root test-musl check lint doc check-examples kani miri asan clean
 
 build:
 	cargo build --locked
@@ -11,21 +11,35 @@ build-static:
 	cargo build --release --locked --target $(MUSL_TARGET)
 
 test:
-	cargo test --locked
+	python3 scripts/test-report.py -- cargo test --locked
+
+# On a disposable machine only: runs every test as root, or those matching TEST.
+test-root:
+	CARGO_TARGET_$(shell echo $(MUSL_TARGET) | tr a-z- A-Z_)_RUNNER='bash scripts/as-root.sh' \
+		python3 scripts/test-report.py --title "Tests as root" \
+		--rerun "make test-root TEST={test}" -- \
+		cargo test --locked --target $(MUSL_TARGET) $(TEST)
 
 test-musl:
 	cargo test --locked --target $(MUSL_TARGET)
 
-check:
+check: lint doc
+
+lint:
 	cargo clippy --locked --all-targets -- -D warnings
+
+doc:
 	RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --lib
 
 check-examples:
+	@cargo build --locked -q; failed=0; \
 	for spec in examples/*.json; do \
 		for arch in x86_64 aarch64; do \
-			cargo run --locked -q -- --check-spec "$$spec" --arch "$$arch" >/dev/null || exit 1; \
+			if cargo run --locked -q -- --check-spec "$$spec" --arch "$$arch" >/dev/null; \
+			then echo "ok      $$spec ($$arch)"; \
+			else echo "FAILED  $$spec ($$arch)"; failed=1; fi; \
 		done; \
-	done
+	done; exit $$failed
 
 kani:
 	./scripts/kani.sh

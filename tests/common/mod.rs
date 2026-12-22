@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+pub mod output;
+
 pub fn skipped(reason: std::fmt::Arguments<'_>) {
     assert!(
         std::env::var_os("BILLET_REQUIRE_PRIVILEGED_TESTS").is_none(),

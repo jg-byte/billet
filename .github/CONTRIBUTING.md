@@ -6,6 +6,10 @@ Thank you for your interest in contributing to `billet`.
 
 All contributions are licensed under the [Apache-2.0](../LICENSE) license.
 
+## Commits
+
+Sign your commits. `main` accepts only signed commits.
+
 ## Local Checks
 
 Run the following from the repository root on Linux before opening a pull
@@ -17,6 +21,11 @@ make check
 make test
 make check-examples
 ```
+
+`make test` lists what it skipped, shows each failure with the command to run it
+again, and ends with a table. To run one test, use `cargo test NAME`. A test that
+lacks privileges prints `ok` there: add `-- --show-output` to see why it was
+skipped.
 
 Run `make miri` with nightly Rust and the Miri component for the library's
 memory and policy checks. Keep validation independent of Linux syscalls
@@ -31,6 +40,10 @@ make kani
 
 ### Privileged tests
 
+`make test` skips tests that need root. CI runs them on every Rust change. To
+run them yourself, use a disposable Linux machine: `make test-root` runs every
+test with `sudo`, without external networking.
+
 The [QEMU runner](../scripts/kernel-vm.py) boots a disposable ARM64 guest
 without external networking or host mounts. Install `qemu-system-aarch64`
 and the `aarch64-unknown-linux-musl` Rust target. Supply an uncompressed
@@ -43,12 +56,7 @@ cargo fetch --locked --target aarch64-unknown-linux-musl
 python3 scripts/kernel-vm.py --kernel /path/to/Image
 ```
 
-A successful guest prints `BILLET_VM_PASSED`. On a dedicated Linux test
-host with the necessary privileges, you can also run the suites directly.
-
-```sh
-BILLET_REQUIRE_PRIVILEGED_TESTS=1 cargo test --locked --tests -- --nocapture
-```
+A successful guest prints `BILLET_VM_PASSED`.
 
 ## Code Conventions
 
@@ -63,11 +71,13 @@ BILLET_REQUIRE_PRIVILEGED_TESTS=1 cargo test --locked --tests -- --nocapture
 
 ## Continuous integration
 
-Pull requests and pushes to `main` run one [CI check](workflows/ci.yml).
-Rust changes run formatting, Clippy, tests and example validation. Documentation-only PRs keep the required
-status without compiling. Preview a branch with `bash scripts/ci-scope.sh origin/main`.
+Every pull request runs the [CI checks](workflows/ci.yml): formatting, Clippy,
+documentation, tests, tests as root, example policies, and the scripts and
+workflows themselves. So does every push to `main` that changes more than
+documentation. The run's summary page lists failed and skipped tests, and failures
+are marked on the changed files. Compiled dependencies are reused between runs.
 
-[Full checks](workflows/full.yml) run every Monday, on manual CI runs and
+[Full checks](workflows/full.yml) run every Monday, on manual runs and
 before releases. They add Nix and Kani. Container jobs require
 rootless Podman. Only `main` caches the Nix store and verifier image.
 

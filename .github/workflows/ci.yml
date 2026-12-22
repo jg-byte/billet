@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths-ignore: ['**/*.md', '.github/ISSUE_TEMPLATE/**']
+    paths-ignore: ['*.md', 'docs/**/*.md', '.github/**/*.md', '.github/ISSUE_TEMPLATE/**']
   schedule:
     - cron: "41 5 * * 1"
   workflow_dispatch:
@@ -17,59 +17,150 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    shell: setpriv --no-new-privs bash --noprofile --norc -eo pipefail {0}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
 jobs:
-  # Keep the required status even when a documentation change needs no build.
-  check:
+  scripts:
+    name: Lint and test scripts and workflows
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    defaults:
-      run:
-        shell: setpriv --no-new-privs bash --noprofile --norc -eo pipefail {0}
-    env:
-      CARGO_TERM_COLOR: always
-      CARGO_INCREMENTAL: "0"
-      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
-      - name: Select checks and validate the version
-        id: select
+      - name: Validate the version
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^' || github.event.before }}
         run: |
-          test "$EUID" -ne 0
-          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
-            BASE=--all
-          else
+          if [[ -n "$BASE" && ! "$BASE" =~ ^0+$ ]]; then
             git show "$BASE:Cargo.toml" > "$RUNNER_TEMP/base-Cargo.toml"
             python3 scripts/check-version.py "$RUNNER_TEMP/base-Cargo.toml"
           fi
-          checks=$(bash scripts/ci-scope.sh "$BASE" | paste -sd, -)
-          echo "checks=$checks" >> "$GITHUB_OUTPUT"
-      - name: Validate automation
-        if: contains(steps.select.outputs.checks, 'tooling')
+      - name: Download actionlint and verify its checksum
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "$SHA256  actionlint.tar.gz" | sha256sum --check
+          tar -xzf actionlint.tar.gz actionlint
+      - name: Lint and test
         run: |
           shellcheck scripts/*.sh
           python3 -m py_compile scripts/*.py
-          bash scripts/test-ci-scope.sh
-          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          python3 scripts/test-test-report.py
+          "$RUNNER_TEMP/actionlint"
           python3 -m json.tool docs/spec.schema.json > /dev/null
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: contains(steps.select.outputs.checks, 'rust')
-        with:
-          path: ~/.cargo/registry/cache
-          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
-      - name: Check Rust and examples
-        if: contains(steps.select.outputs.checks, 'rust')
-        run: |
-          cargo fmt --all -- --check
-          make check
-          cargo clippy --locked --target x86_64-unknown-linux-musl --all-targets -- -D warnings
-          make test check-examples
 
-  full:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    uses: ./.github/workflows/full.yml
+  format:
+    name: Check Rust formatting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Format
+        run: |
+          cargo fmt --all -- --check || {
+            echo "::error title=Formatting::Run 'cargo fmt --all' and commit the result."
+            exit 1
+          }
+
+  lint:
+    name: Lint Rust code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reuse compiled dependencies
+        uses: ./.github/actions/cargo-cache
+      - name: Lint
+        run: make lint
+      - name: Lint for musl
+        if: ${{ !cancelled() }}
+        run: cargo clippy --locked --target x86_64-unknown-linux-musl --all-targets -- -D warnings
+
+  docs:
+    name: Build documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reuse compiled dependencies
+        uses: ./.github/actions/cargo-cache
+      - name: Documentation
+        run: make doc
+
+  tests:
+    name: Test Rust code and example policies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reuse compiled dependencies
+        uses: ./.github/actions/cargo-cache
+      - name: Tests
+        run: make test
+      - name: Example policies
+        if: ${{ !cancelled() }}
+        run: make check-examples
+
+  root:
+    name: Test Rust code as root
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_TARGET_DIR: /srv/billet-target
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare a target directory that service accounts can reach
+        shell: bash
+        run: sudo install -d -m 755 -o "$USER" "$CARGO_TARGET_DIR"
+      - name: Reuse compiled dependencies
+        uses: ./.github/actions/cargo-cache
+        with:
+          target: /srv/billet-target
+      - name: Tests as root
+        # sudo needs a shell without no_new_privs.
+        shell: bash
+        run: make test-root
+
+  # The one status that main requires.
+  check:
+    name: All required checks passed
+    if: always()
+    needs: [scripts, format, lint, docs, tests, root]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every check to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [[ "$result" == success ]]; done

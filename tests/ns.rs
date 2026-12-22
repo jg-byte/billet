@@ -6,6 +6,8 @@
 
 mod common;
 
+use common::output::show;
+
 use std::io::{BufRead, BufReader, Read};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
@@ -196,7 +198,7 @@ fn available() -> bool {
 
 fn stdout(command: &mut Command) -> String {
     let out = command.output().unwrap();
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "{}", show(&out));
     String::from_utf8(out.stdout).unwrap()
 }
 
@@ -223,7 +225,7 @@ fn processes_outside_do_not_exist() {
         .unwrap();
     outside.kill().unwrap();
     outside.wait().unwrap();
-    assert!(result.status.success(), "{result:?}");
+    assert!(result.status.success(), "{}", show(&result));
 }
 
 #[test]
@@ -389,10 +391,11 @@ fn billet_ns_as_root_needs_allow_root() {
         .args(["ns", "--", "/bin/sh", "-c", "echo daemon-started"])
         .output()
         .unwrap();
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(out.status.code(), Some(1), "{}", show(&out));
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("--allow-root"),
-        "{out:?}"
+        "{}",
+        show(&out)
     );
     assert_eq!(out.stdout, [] as [u8; 0], "the command must not start");
 }
@@ -764,7 +767,7 @@ fn cpuset_pins_the_service_and_it_cannot_widen_its_affinity() {
     .env("EXPECTED_CGROUP", root.join(&name))
     .output()
     .unwrap();
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "{}", show(&out));
     assert!(String::from_utf8_lossy(&out.stdout).contains("pinned-ok"));
     assert!(!root.join(&name).exists());
 }
@@ -804,7 +807,7 @@ fn a_cpuset_the_kernel_cannot_grant_exactly_is_refused() {
             && err.contains(granted)
             && out.stdout.is_empty();
         if !refused || parent.join("svc").exists() {
-            failures.push(format!("{cpus}: {out:?}"));
+            failures.push(format!("{cpus}: {}", show(&out)));
         }
     }
     std::fs::remove_dir(&parent).unwrap();
@@ -829,7 +832,8 @@ fn mount_proc_hides_host_pids() {
     outside.wait().unwrap();
     assert!(
         out.status.success(),
-        "billet ns --mount-proc failed: {out:?}"
+        "billet ns --mount-proc failed: {}",
+        show(&out)
     );
 }
 
@@ -856,7 +860,8 @@ fn private_tmp_hides_the_hosts_tmp() {
     marker.close().unwrap();
     assert!(
         out.status.success(),
-        "billet ns --private-tmp failed: {out:?}"
+        "billet ns --private-tmp failed: {}",
+        show(&out)
     );
     assert!(
         !std::path::Path::new(&inside).exists(),
@@ -918,7 +923,7 @@ fn init_reaps_orphans_while_daemon_runs() {
         return;
     }
     let out = isolated(&["--mount-proc"], "reap").output().unwrap();
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "{}", show(&out));
 }
 
 #[test]
@@ -930,7 +935,7 @@ fn net_none_has_no_external_interfaces_or_route() {
         .env("HOST_NET", std::fs::read_link("/proc/self/ns/net").unwrap())
         .output()
         .unwrap();
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "{}", show(&out));
 }
 
 #[test]
@@ -942,7 +947,7 @@ fn net_loopback_has_only_lo_up_and_can_talk_to_itself() {
         .env("HOST_NET", std::fs::read_link("/proc/self/ns/net").unwrap())
         .output()
         .unwrap();
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "{}", show(&out));
 }
 
 #[test]
@@ -979,16 +984,17 @@ fn net_path_joins_existing_network_namespace_and_rejects_non_netns() {
     nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGTERM).unwrap();
     let _ = holder.wait_timeout(Duration::from_secs(5));
 
-    assert!(joined.status.success(), "{joined:?}");
+    assert!(joined.status.success(), "{}", show(&joined));
 
     // Non-nsfs paths must be rejected fail-closed.
     let bad = isolated(&["--net-path", "/dev/null"], "pid")
         .output()
         .unwrap();
-    assert_eq!(bad.status.code(), Some(1), "{bad:?}");
+    assert_eq!(bad.status.code(), Some(1), "{}", show(&bad));
     assert!(
         String::from_utf8_lossy(&bad.stderr).contains("not a Linux namespace file"),
-        "{bad:?}"
+        "{}",
+        show(&bad)
     );
 }
 
@@ -1041,7 +1047,7 @@ fn keep_fd_fixture() {
         .output()
         .unwrap();
     drop(tx);
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "{}", show(&out));
     let mut buf = String::new();
     rx.read_to_string(&mut buf).unwrap();
     assert_eq!(buf, "ready\n");
@@ -1051,10 +1057,11 @@ fn keep_fd_fixture() {
     rustix::io::fcntl_setfd(&file, rustix::io::FdFlags::empty()).unwrap();
     let file_fd = file.as_raw_fd().to_string();
     let out = isolated(&["--keep-fd", &file_fd], "pid").output().unwrap();
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(out.status.code(), Some(1), "{}", show(&out));
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("pipe or socket"),
-        "{out:?}"
+        "{}",
+        show(&out)
     );
 }
 
@@ -1072,7 +1079,7 @@ fn keep_fd_preserves_pipe_and_rejects_regular_file() {
         ])
         .output()
         .unwrap();
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "{}", show(&out));
 }
 
 fn cgroup_controllers_unavailable(err: &str) -> bool {
@@ -1158,10 +1165,11 @@ fn concurrent_cgroup_invocation_rejects_second_without_disrupting_first() {
     // Second invocation racing on the same live cgroup must fail closed
     // without disturbing the running daemon or removing its cgroup.
     let second = isolated(&["--cgroup", &name], "pid").output().unwrap();
-    assert_eq!(second.status.code(), Some(1), "{second:?}");
+    assert_eq!(second.status.code(), Some(1), "{}", show(&second));
     assert!(
         String::from_utf8_lossy(&second.stderr).contains("populated"),
-        "{second:?}"
+        "{}",
+        show(&second)
     );
     assert!(cg_dir.exists(), "loser removed the live cgroup");
 
