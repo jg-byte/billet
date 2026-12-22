@@ -47,15 +47,18 @@ class Suite:
             # The names of the failed tests are listed just above the result.
             end = max(i for i in range(end) if self.lines[i] == "failures:")
             failed = {line.strip() for line in self.lines[end + 1:ends[-1]] if line.strip()}
-        test, output = None, []
+        test, output, seen = None, [], set()
         for line in [*self.lines[:end], None]:
             header = line is not None and BLOCK.match(line)
-            if line is None or header and (test not in failed or header[1] in failed):
+            # Inside a failure, a header for any other name belongs to a nested run.
+            if line is None or header and (
+                    test not in failed or header[1] in failed - seen):
                 if test in failed:
                     self.failures.append((test, "\n".join(output).strip()))
                 elif test:
                     self.notes.append((test, output))
                 test, output = header[1] if header else None, []
+                seen.add(test)
             else:
                 output.append(line)
 
@@ -148,6 +151,13 @@ def fenced(text, language="text"):
     return f"{fence}{language}\n{text}\n{fence}"
 
 
+def mark(passed, failed, finished=True):
+    """A cross for a failure, a check for a pass, a dash if nothing was tested."""
+    if failed or not finished:
+        return "\u274c"
+    return "\u2705" if passed else "\u2796"
+
+
 def summary(suites, title, status, template):
     """The Markdown job summary: failures first, then totals, then what was skipped."""
     rows = list(table(suites))
@@ -163,11 +173,14 @@ def summary(suites, title, status, template):
         if not suite.finished:
             out += ["", f"### `{suite.name}` stopped before finishing", "", "Its last lines:", "",
                     fenced("\n".join(suite.lines[-60:]))]
-    out += ["", "| Suite | Failed | Passed | Skipped |", "| :--- | ---: | ---: | ---: |"]
+    out += ["", "| | Suite | Failed | Passed | Skipped |",
+            "| :---: | :--- | ---: | ---: | ---: |"]
     for name, ok, skips, bad, finished in rows:
+        symbol = mark(ok, bad, finished)
         bad = f"**{bad}**" if bad else bad
-        out.append(f"| `{name}` | {bad if finished else '**did not finish**'} | {ok} | {skips} |")
-    out.append(f"| **Total** | **{failed}** | **{passed}** | **{skipped}** |")
+        out.append(f"| {symbol} | `{name}` | {bad if finished else '**did not finish**'} "
+                   f"| {ok} | {skips} |")
+    out.append(f"| {icon} | **Total** | **{failed}** | **{passed}** | **{skipped}** |")
     if reasons := by_reason(suites):
         out += ["", "<details>", f"<summary>Skipped tests ({skipped}), not checked by this run</summary>"]
         for reason, tests in reasons:
@@ -185,7 +198,8 @@ def annotations(suites):
 
     for suite in suites:
         for test, output in suite.failures:
-            where = PANIC.search(output)
+            # The last panic is the cause when a nested run failed.
+            where = next(reversed([*PANIC.finditer(output)]), None)
             place = f"file={escape(where[1], ',:')},line={where[2]}," if where else ""
             detail = output[where.end():].strip() if where else output
             yield f"::error {place}title={escape(test, ',:')} failed::{escape(detail[:2000] or test)}"

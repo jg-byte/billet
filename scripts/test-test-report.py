@@ -83,7 +83,7 @@ for expected in (
 ):
     assert expected in result.stdout, f"missing {expected!r} in:\n{result.stdout}"
 for expected in ("## \u274c Tests: 1 failed, 1 passed, 1 skipped", "### `tests::parses`",
-                 "| `src/lib.rs` | **1** | 1 | 1 |", "| `tests/crash.rs` | **did not finish** | 0 | 0 |",
+                 "| \u274c | `src/lib.rs` | **1** | 1 | 1 |", "| \u274c | `tests/crash.rs` | **did not finish** | 0 | 0 |",
                  "**needs root** (1)\n\n- `src/lib.rs: tests::mounts`"):
     assert expected in markdown, f"missing {expected!r} in:\n{markdown}"
 print("test-report.py: ok")
