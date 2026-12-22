@@ -192,7 +192,12 @@ pub fn confine_compiled(compiled: &spec::CompiledSpec, command: &Command) -> Res
         },
         compiled.chroot.as_ref().map(|layer| move || layer.apply()),
         compiled.creds.as_ref().map(|layer| move || layer.apply()),
-        || sys::harden_process(&process_cfg).map_err(Error::Hardening),
+        || {
+            sys::harden_process(&process_cfg)
+                // Before seccomp, whose profile need not allow these calls.
+                .and_then(|()| sys::reset_signals())
+                .map_err(Error::Hardening)
+        },
         landlock.as_ref().map(|layer| move || layer.apply()),
         compiled.seccomp.as_ref().map(|layer| move || layer.apply()),
         || exec_configured(command, &env, compiled.clear_env),

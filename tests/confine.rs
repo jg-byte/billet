@@ -326,6 +326,55 @@ fn killed_by_sigsys(out: &Output) -> bool {
     out.status.signal() == Some(libc::SIGSYS)
 }
 
+/// A policy without `namespaces` or `cgroup`, where billet becomes the service.
+#[test]
+fn a_service_inherits_no_ignored_or_blocked_signals() {
+    use nix::sys::signal::{SigSet, Signal};
+    let dir = scratch_dir("signals");
+    let spec = dir.path().join("spec.json");
+    std::fs::write(
+        &spec,
+        r#"{"landlock": {"grants": [{"path": "/", "access": "rx"}]}, "allowRoot": true}"#,
+    )
+    .unwrap();
+    // The launcher ignores two signals and blocks a third.
+    let launch = |program: &std::ffi::OsStr, args: &[&std::ffi::OsStr]| {
+        let mut blocked = SigSet::empty();
+        blocked.add(Signal::SIGALRM);
+        let previous = blocked
+            .thread_swap_mask(nix::sys::signal::SigmaskHow::SIG_BLOCK)
+            .unwrap();
+        let out = Command::new("sh")
+            .args(["-c", r#"trap '' HUP TERM; exec "$@""#, "sh"])
+            .arg(program)
+            .args(args)
+            .output();
+        previous.thread_set_mask().unwrap();
+        let out = out.unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let status = String::from_utf8(out.stdout).unwrap();
+        ["SigBlk:", "SigIgn:"].map(|field| {
+            let value = status.lines().find_map(|line| line.strip_prefix(field));
+            u64::from_str_radix(value.unwrap().trim(), 16).unwrap()
+        })
+    };
+    let bit = |signal: Signal| 1u64 << (signal as i32 - 1);
+    let status = ["cat", "/proc/self/status"].map(std::ffi::OsStr::new);
+    let [blocked, ignored] = launch(status[0], &status[1..]);
+    assert_ne!(blocked & bit(Signal::SIGALRM), 0);
+    assert_ne!(ignored & bit(Signal::SIGHUP), 0);
+    assert_ne!(ignored & bit(Signal::SIGTERM), 0);
+    let billet = cargo_bin!("billet");
+    let args = [
+        "--spec".as_ref(),
+        spec.as_os_str(),
+        "--".as_ref(),
+        status[0],
+        status[1],
+    ];
+    assert_eq!(launch(billet.as_os_str(), &args), [0, 0]);
+}
+
 fn scratch_dir(name: &str) -> TempDir {
     tempfile::Builder::new()
         .prefix(&format!("billet-{name}-"))

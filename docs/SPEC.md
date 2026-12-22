@@ -23,7 +23,9 @@ this fixed order:
    rechecked and kept), then `oomScoreAdj`
 3. `chroot`
 4. `creds`
-5. Process hardening (`PR_SET_DUMPABLE=0`, `RLIMIT_CORE=0`, `RLIMIT_RTPRIO=0` unless set, `rlimits`, `umask`, `cwd`, `mdwe`)
+5. Process hardening (`PR_SET_DUMPABLE=0`, `RLIMIT_CORE=0`, `RLIMIT_RTPRIO=0`
+   unless set, `rlimits`, `umask`, `cwd`, `mdwe`), then every signal is reset
+   to its default and unblocked
 6. `landlock`
 7. `seccomp` / `seccompPresets`
 8. `clearEnv` / `envFiles` / `env` (then `LISTEN_*` when `sockets` are declared) and `execve`; `envFiles` are read before step 3

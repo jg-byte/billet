@@ -709,7 +709,7 @@ pub(crate) fn harden_process(cfg: &ProcessConfig<'_>) -> io::Result<()> {
             libc::syscall(
                 libc::SYS_prctl,
                 libc::PR_SET_MDWE,
-                libc::PR_MDWE_REFUSE_EXEC_GAIN,
+                libc::c_ulong::from(libc::PR_MDWE_REFUSE_EXEC_GAIN),
                 0usize,
                 0usize,
                 0usize,
@@ -851,6 +851,8 @@ struct KernelSigaction {
     mask: u64,
 }
 
+const _: () = assert!(size_of::<KernelSigaction>() == 32);
+
 /// Set `signal` to `handler`, which is `SIG_DFL` or `SIG_IGN`, by system call:
 /// libc's `sigaction` refuses the signals libc reserves for itself.
 /// Async-signal-safe.
@@ -864,7 +866,7 @@ fn kernel_disposition(signal: i32, handler: libc::sighandler_t) -> io::Result<()
     };
     // SAFETY: `action` has the kernel's layout and is valid for the call, no old
     // action is asked for, and SIG_DFL and SIG_IGN run no handler code.
-    let result = unsafe {
+    syscall_status(unsafe {
         libc::syscall(
             libc::SYS_rt_sigaction,
             signal,
@@ -872,29 +874,28 @@ fn kernel_disposition(signal: i32, handler: libc::sighandler_t) -> io::Result<()
             ptr::null_mut::<KernelSigaction>(),
             size_of::<u64>(),
         )
-    };
-    if result < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
+    })
 }
 
-/// Spawn `cmd` with the signal state a service starts with, whatever this
-/// process inherited: nothing blocked, and every signal at its default
-/// disposition. (`std` resets only `SIGPIPE`.)
+/// Give this process the signal state a service starts with, whatever it
+/// inherited: every signal at its default disposition, and nothing blocked.
+/// Both last across `execve`. (`std` resets only `SIGPIPE`.)
+///
+/// Async-signal-safe: it makes only `rt_sigaction` system calls and calls
+/// `sigemptyset` and `pthread_sigmask`.
+pub(crate) fn reset_signals() -> io::Result<()> {
+    for signal in (1..=KERNEL_SIGNALS).filter(|s| !UNBLOCKABLE.contains(s)) {
+        kernel_disposition(signal, libc::SIG_DFL)?;
+    }
+    thread_mask(libc::SIG_SETMASK, &sigset(&[])?, None)
+}
+
+/// Spawn `cmd` with the signal state [`reset_signals`] gives. This process
+/// keeps its own.
 pub(crate) fn spawn_service(cmd: &mut std::process::Command) -> io::Result<std::process::Child> {
     use std::os::unix::process::CommandExt;
-    let empty = sigset(&[])?;
-    // SAFETY: after fork the closure makes only rt_sigaction system calls and
-    // calls pthread_sigmask, all async-signal-safe, on copies made before the fork.
-    unsafe {
-        cmd.pre_exec(move || {
-            for signal in (1..=KERNEL_SIGNALS).filter(|s| !UNBLOCKABLE.contains(s)) {
-                kernel_disposition(signal, libc::SIG_DFL)?;
-            }
-            thread_mask(libc::SIG_SETMASK, &empty, None)
-        });
-    }
+    // SAFETY: `reset_signals` is async-signal-safe.
+    unsafe { cmd.pre_exec(reset_signals) };
     cmd.spawn()
 }
 
