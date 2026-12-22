@@ -3,7 +3,8 @@ description: Refuse host root and rootful container engines before building or t
 runs:
   using: composite
   steps:
-    - shell: bash
+    - name: Check the user and Podman
+      shell: bash
       run: |
         if (( EUID == 0 )) || [[ $(podman info --format '{{.Host.Security.Rootless}}') != true ]]; then
           echo '::error::CI requires a non-root runner and rootless Podman'

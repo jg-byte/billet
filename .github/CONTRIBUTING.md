@@ -103,7 +103,7 @@ To cut a release, increase the package version in `Cargo.toml` using
 `MAJOR.MINOR.PATCH`, update `Cargo.lock` with `cargo check`, and include both
 files in a pull request. Leave the version unchanged for ordinary changes.
 
-After the merge, a maintainer runs the GitHub Release workflow on `main` from
+After the merge, a maintainer runs the Release workflow on `main` from
 the Actions menu or with `gh workflow run release.yml --ref main`. The workflow
 runs the full CI suite on that commit before tagging it as `vX.Y.Z`. It can
 reuse a matching tag and never moves an existing tag.

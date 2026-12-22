@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up rootless Podman
+      - name: Require rootless Podman
         uses: ./.github/actions/rootless
       - name: Restore and save the Nix store
         if: github.ref == 'refs/heads/main'
@@ -46,5 +46,5 @@ jobs:
         with:
           path: ${{ runner.temp }}/nix
           key: nix-user-${{ runner.arch }}-${{ hashFiles('scripts/ci-nix.sh', 'flake.lock', 'Cargo.lock', 'rust-toolchain.toml') }}
-      - name: Nix flake check
+      - name: Build and test the release programs
         run: bash scripts/ci-nix.sh flake check -L

@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up rootless Podman
+      - name: Require rootless Podman
         uses: ./.github/actions/rootless
       - name: Restore the verifier image
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -41,7 +41,7 @@ jobs:
               podman save --output "$RUNNER_TEMP/kani.tar" localhost/kani:ci
             fi
           fi
-      - name: Verify proofs and cover goals
+      - name: Run the proofs and check their cover goals
         env:
           CONTAINER_ENGINE: podman
           KANI_IMAGE: localhost/kani:ci

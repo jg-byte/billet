@@ -72,7 +72,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Format
+      - name: Check formatting
         run: |
           cargo fmt --all -- --check || {
             echo "::error title=Formatting::Run 'cargo fmt --all' and commit the result."
@@ -90,9 +90,9 @@ jobs:
           persist-credentials: false
       - name: Reuse compiled dependencies
         uses: ./.github/actions/cargo-cache
-      - name: Lint
+      - name: Run Clippy
         run: make lint
-      - name: Lint for musl
+      - name: Run Clippy for musl
         if: ${{ !cancelled() }}
         run: cargo clippy --locked --target x86_64-unknown-linux-musl --all-targets -- -D warnings
 
@@ -107,7 +107,7 @@ jobs:
           persist-credentials: false
       - name: Reuse compiled dependencies
         uses: ./.github/actions/cargo-cache
-      - name: Documentation
+      - name: Build documentation
         run: make doc
 
   tests:
@@ -121,9 +121,9 @@ jobs:
           persist-credentials: false
       - name: Reuse compiled dependencies
         uses: ./.github/actions/cargo-cache
-      - name: Tests
+      - name: Run the tests
         run: make test
-      - name: Example policies
+      - name: Check the example policies
         if: ${{ !cancelled() }}
         run: make check-examples
 
@@ -145,7 +145,7 @@ jobs:
         uses: ./.github/actions/cargo-cache
         with:
           target: /srv/billet-target
-      - name: Tests as root
+      - name: Run the tests as root
         # sudo needs a shell without no_new_privs.
         shell: bash
         run: make test-root
