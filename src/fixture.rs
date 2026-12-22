@@ -6,6 +6,11 @@
 
 use rustix::thread::CapabilitySet;
 
+#[path = "../tests/common/output.rs"]
+mod output;
+
+pub(crate) use output::show;
+
 /// Run the ignored test `name` (its path from the crate root, such as
 /// `sys::tests::descriptor_fixture`) alone in a fresh copy of this test
 /// binary, and assert that it ran and passed.
@@ -17,7 +22,8 @@ pub(crate) fn run(name: &str) {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success() && stdout.contains("1 passed"),
-        "{name}: {out:?}"
+        "{name}: {}",
+        show(&out)
     );
 }
 
@@ -27,11 +33,16 @@ pub(crate) fn run(name: &str) {
 pub(crate) fn privileged(needed: CapabilitySet) -> bool {
     let held = rustix::thread::capabilities(None).is_ok_and(|sets| sets.effective.contains(needed));
     if !held {
+        let needed: Vec<_> = needed
+            .iter_names()
+            .map(|(name, _)| format!("CAP_{name}"))
+            .collect();
+        let needed = needed.join(" and ");
         assert!(
             std::env::var_os("BILLET_REQUIRE_PRIVILEGED_TESTS").is_none(),
-            "required privileged test could not run: needs {needed:?}"
+            "required privileged test could not run: needs {needed}"
         );
-        eprintln!("skipped: needs {needed:?}");
+        eprintln!("skipped: needs {needed}");
     }
     held
 }

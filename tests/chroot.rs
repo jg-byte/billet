@@ -10,6 +10,8 @@
 
 mod common;
 
+use common::output::show;
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -654,10 +656,11 @@ fn concurrent_namespaces_chroot_instances_share_same_root_path_cleanly() {
     let second = spawn_one();
     for (idx, child) in [first, second].into_iter().enumerate() {
         let out = child.wait_with_output().unwrap();
-        assert_eq!(out.status.code(), Some(0), "instance {idx}: {out:?}");
+        assert_eq!(out.status.code(), Some(0), "instance {idx}: {}", show(&out));
         assert!(
             String::from_utf8_lossy(&out.stdout).contains("CWD=/\n"),
-            "instance {idx}: {out:?}"
+            "instance {idx}: {}",
+            show(&out)
         );
     }
 }
@@ -693,7 +696,7 @@ fn symlinks_planted_in_a_writable_grant_cannot_redirect_a_nested_grant() {
         &nested(&sub),
         &[("BILLET_SEE_PROBE", &[&sub])],
     );
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         stdout.contains(&format!("SEE {}=dir:own\n", sub.display())),
@@ -729,7 +732,7 @@ fn symlinks_planted_in_a_writable_grant_cannot_redirect_a_nested_grant() {
         }
         let stderr = String::from_utf8_lossy(&out.stderr);
         if out.status.code() != Some(1) || !stderr.contains("symlink") {
-            failures.push(format!("{case}: not refused before exec: {out:?}"));
+            failures.push(format!("{case}: not refused before exec: {}", show(&out)));
         }
     }
     let _ = std::fs::remove_file(&sub);
@@ -771,7 +774,7 @@ fn mounts_beneath_a_granted_directory_stay_hidden() {
         hidden_on_host,
         "control: the submount must be visible outside billet"
     );
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
     // The grant is the directory itself, not whatever is mounted beneath it.
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
@@ -800,7 +803,7 @@ fn a_grant_above_the_rootfs_does_not_expose_the_jail() {
         &json!([{ "path": parent, "access": "ro" }]),
         &[("BILLET_SEE_PROBE", &[parent, &rootfs])],
     );
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         stdout.contains(&format!("SEE {}=dir:rootfs,visible\n", parent.display())),
@@ -842,7 +845,7 @@ fn every_mount_carries_exactly_its_access_flags() {
             &[Path::new("/"), &ro, &rw, &probe, dev_null],
         )],
     );
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
     let stdout = String::from_utf8_lossy(&out.stdout);
     // Each mount differs from the others in at least one flag, so a flag that
     // is set on the wrong mount, or missing, shows up.

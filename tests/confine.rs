@@ -14,6 +14,8 @@
 //! Requires Linux with Landlock ABI v6 and seccomp (kernel >= 6.12).
 
 mod common;
+
+use common::output::show;
 use std::collections::BTreeMap;
 use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::os::linux::net::SocketAddrExt;
@@ -351,7 +353,7 @@ fn a_service_inherits_no_ignored_or_blocked_signals() {
             .output();
         previous.thread_set_mask().unwrap();
         let out = out.unwrap();
-        assert!(out.status.success(), "{out:?}");
+        assert!(out.status.success(), "{}", show(&out));
         let status = String::from_utf8(out.stdout).unwrap();
         ["SigBlk:", "SigIgn:"].map(|field| {
             let value = status.lines().find_map(|line| line.strip_prefix(field));
@@ -703,12 +705,12 @@ fn rw_paths_are_writable_and_nothing_else_is() {
     let rw_path = rw.to_str().unwrap();
 
     let out = run_probe(&[(rw_path, "rw")], &format!("write:{}", rw_file.display()));
-    assert_eq!(code(&out), Some(0), "{out:?}");
+    assert_eq!(code(&out), Some(0), "{}", show(&out));
     let out = run_probe(
         &[(rw_path, "rw")],
         &format!("write:{}", other_file.display()),
     );
-    assert_eq!(code(&out), Some(libc::EACCES), "{out:?}");
+    assert_eq!(code(&out), Some(libc::EACCES), "{}", show(&out));
     assert!(!other_file.exists());
 }
 
@@ -750,13 +752,13 @@ fn writable_grant_does_not_follow_symlinks_to_read_only_files() {
         let link = rw.join(name);
         std::os::unix::fs::symlink(target, &link).unwrap();
         let out = run_probe(&grants, &format!("write:{}", link.display()));
-        assert_eq!(code(&out), Some(libc::EACCES), "{out:?}");
+        assert_eq!(code(&out), Some(libc::EACCES), "{}", show(&out));
         assert_eq!(std::fs::read(&protected).unwrap(), b"unchanged");
     }
     let inside = rw.join("inside");
     std::os::unix::fs::symlink("target", &inside).unwrap();
     let out = run_probe(&grants, &format!("write:{}", inside.display()));
-    assert_eq!(code(&out), Some(0), "{out:?}");
+    assert_eq!(code(&out), Some(0), "{}", show(&out));
     assert_eq!(std::fs::read(rw.join("target")).unwrap(), b"x");
     dir_tmp.close().unwrap();
 }
@@ -827,7 +829,7 @@ fn signals_cannot_leave_the_domain() {
     let out = run_probe(&[], &format!("signal:{}", outside.id()));
     outside.kill().unwrap();
     outside.wait().unwrap();
-    assert_eq!(code(&out), Some(libc::EPERM), "{out:?}");
+    assert_eq!(code(&out), Some(libc::EPERM), "{}", show(&out));
 }
 
 // --- seccomp ------------------------------------------------------------------------
@@ -858,7 +860,7 @@ fn permissive_defaults_stop_before_exec() {
             .args(["--", "/bin/sh", "-c", "echo started"])
             .output()
             .unwrap();
-        assert_eq!(code(&out), Some(1), "{out:?}");
+        assert_eq!(code(&out), Some(1), "{}", show(&out));
         assert_eq!(out.stdout, b"");
         assert!(String::from_utf8_lossy(&out.stderr).contains("denylist"));
     }
@@ -900,7 +902,7 @@ fn prlimit_reaches_only_the_caller() {
     let out = probe_with(&spec, &format!("prlimit_other:{}", outside.id()));
     outside.kill().unwrap();
     outside.wait().unwrap();
-    assert!(killed_by_sigsys(&out), "{out:?}");
+    assert!(killed_by_sigsys(&out), "{}", show(&out));
 }
 
 fn sock(families: &[i32], family_and_type: &str) -> Option<i32> {
@@ -958,7 +960,7 @@ fn explicit_seccomp_denial_does_not_lock_out_multi_filter_install() {
     });
     let spec = build_spec("SCMP_ACT_KILL_PROCESS", &[deny_seccomp], &[], &[], &[]);
     let out = probe_with(&spec, "prlimit_self");
-    assert_eq!(code(&out), Some(0), "{out:?}");
+    assert_eq!(code(&out), Some(0), "{}", show(&out));
 }
 
 #[test]
@@ -968,7 +970,7 @@ fn check_spec_lists_what_it_permits() {
         .arg(base_spec().as_os_str())
         .output()
         .unwrap();
-    assert_eq!(code(&out), Some(0), "{out:?}");
+    assert_eq!(code(&out), Some(0), "{}", show(&out));
     let listed = String::from_utf8(out.stdout).unwrap();
     assert!(listed.lines().any(|l| l == "execve"));
     assert!(!listed.lines().any(|l| l == "ptrace"));
@@ -994,7 +996,7 @@ fn check_spec_compiles_for_the_requested_target() {
             .unwrap()
     };
     let arm = check("aarch64");
-    assert_eq!(code(&arm), Some(0), "{arm:?}");
+    assert_eq!(code(&arm), Some(0), "{}", show(&arm));
     let x86 = check("x86_64");
     x86.assert()
         .code(1)
@@ -1031,7 +1033,7 @@ fn non_executable_commands_exit_126() {
     let file = dir.join("command");
     std::fs::write(&file, b"#!/bin/sh\necho started\n").unwrap();
     let out = billet(&base_spec()).arg("--").arg(&file).output().unwrap();
-    assert_eq!(code(&out), Some(126), "{out:?}");
+    assert_eq!(code(&out), Some(126), "{}", show(&out));
     assert_eq!(out.stdout, b"");
     dir_tmp.close().unwrap();
 }
@@ -1054,7 +1056,7 @@ fn abstract_unix_connections_cannot_leave_the_domain() {
     let _listener = UnixListener::bind_addr(&addr).unwrap();
     UnixStream::connect_addr(&addr).unwrap();
     let out = run_probe(&[], &format!("abstract:{name}"));
-    assert_eq!(code(&out), Some(libc::EPERM), "{out:?}");
+    assert_eq!(code(&out), Some(libc::EPERM), "{}", show(&out));
 }
 
 #[test]
@@ -1065,7 +1067,7 @@ fn device_ioctl_requires_an_explicit_grant() {
             {"path":Path::new("/dev/ptmx").canonicalize().unwrap(),"access":"rw","ioctl":grant}
         ]}}));
         let out = probe_with(&spec, "ioctl");
-        assert_eq!(code(&out), Some(expected), "{out:?}");
+        assert_eq!(code(&out), Some(expected), "{}", show(&out));
     }
 }
 
@@ -1085,10 +1087,11 @@ fn a_root_launch_must_choose_the_daemon_identity() {
         let mut file = tempfile::NamedTempFile::new().unwrap();
         serde_json::to_writer(&mut file, &spec).unwrap();
         let out = probe_with(file.path(), "uid");
-        assert_eq!(code(&out), Some(1), "{spec}: {out:?}");
+        assert_eq!(code(&out), Some(1), "{spec}: {}", show(&out));
         assert!(
             String::from_utf8_lossy(&out.stderr).contains("creds.uid and creds.gid"),
-            "{spec}: {out:?}"
+            "{spec}: {}",
+            show(&out)
         );
         assert_eq!(
             out.stdout,
@@ -1104,7 +1107,7 @@ fn a_root_launch_must_choose_the_daemon_identity() {
     )
     .unwrap();
     let out = probe_with(file.path(), "uid");
-    assert_eq!(code(&out), Some(0), "{out:?}");
+    assert_eq!(code(&out), Some(0), "{}", show(&out));
     assert!(String::from_utf8_lossy(&out.stdout).contains("effective uid 0\n"));
 }
 
@@ -1115,7 +1118,7 @@ fn spec_environment_is_delivered_at_exec() {
         "env":{"BILLET_VALUE":"a=b c"}
     }));
     let out = probe_with(&spec, "env");
-    assert_eq!(code(&out), Some(0), "{out:?}");
+    assert_eq!(code(&out), Some(0), "{}", show(&out));
 }
 
 #[test]
@@ -1228,7 +1231,7 @@ fn fd_fixture() {
     }));
     let out = probe_with(&keep_pipe_spec, &format!("keepfd:{tx_fd}"));
     drop(tx);
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "{}", show(&out));
     let mut buf = String::new();
     rx.read_to_string(&mut buf).unwrap();
     assert_eq!(buf, "ready\n");
@@ -1240,10 +1243,11 @@ fn fd_fixture() {
         "keepFds":[file_fd]
     }));
     let out = probe_with(&bad_file_spec, "env");
-    assert_eq!(code(&out), Some(1), "{out:?}");
+    assert_eq!(code(&out), Some(1), "{}", show(&out));
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("pipe or socket"),
-        "{out:?}"
+        "{}",
+        show(&out)
     );
 
     let dir = std::fs::File::open("/").unwrap();
@@ -1253,10 +1257,11 @@ fn fd_fixture() {
         "keepFds":[dir.as_raw_fd()]
     }));
     let out = probe_with(&bad_dir_spec, "env");
-    assert_eq!(code(&out), Some(1), "{out:?}");
+    assert_eq!(code(&out), Some(1), "{}", show(&out));
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("pipe or socket"),
-        "{out:?}"
+        "{}",
+        show(&out)
     );
 
     // 4. Unopened fd in keepFds fails closed before exec.
@@ -1265,7 +1270,7 @@ fn fd_fixture() {
         "keepFds":[99]
     }));
     let out = probe_with(&missing_fd_spec, "env");
-    assert_eq!(code(&out), Some(1), "{out:?}");
+    assert_eq!(code(&out), Some(1), "{}", show(&out));
 }
 
 #[test]
@@ -1274,7 +1279,7 @@ fn inherited_files_are_closed_at_exec() {
         .args(["fd_fixture", "--exact", "--ignored", "--test-threads=1"])
         .output()
         .unwrap();
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "{}", show(&out));
 }
 
 #[test]
@@ -1292,12 +1297,13 @@ fn newer_landlock_rights_are_never_silently_dropped() {
         }));
         let out = probe_with(&spec, "env");
         if billet::landlock::kernel_abi().unwrap() >= abi {
-            assert!(out.status.success(), "{out:?}");
+            assert!(out.status.success(), "{}", show(&out));
         } else {
-            assert_eq!(code(&out), Some(1), "{out:?}");
+            assert_eq!(code(&out), Some(1), "{}", show(&out));
             assert!(
                 String::from_utf8_lossy(&out.stderr).contains(&format!("ABI {abi}")),
-                "{out:?}"
+                "{}",
+                show(&out)
             );
         }
     }
@@ -1333,13 +1339,19 @@ fn check_optional_right(policy: Value, action: &str, expected: i32, required: i6
     if billet::landlock::kernel_abi().unwrap() < required {
         assert!(
             String::from_utf8_lossy(&out.stderr).contains(&format!("ABI {required}")),
-            "{out:?}"
+            "{}",
+            show(&out)
         );
-        assert_eq!(code(&out), Some(1), "{out:?}");
-        assert!(out.stdout.is_empty(), "{out:?}");
+        assert_eq!(code(&out), Some(1), "{}", show(&out));
+        assert!(out.stdout.is_empty(), "{}", show(&out));
         return;
     }
-    assert_eq!(code(&out), Some(expected), "{action} {landlock} {out:?}");
+    assert_eq!(
+        code(&out),
+        Some(expected),
+        "{action} {landlock} {}",
+        show(&out)
+    );
 }
 
 #[test]
@@ -1385,7 +1397,7 @@ fn named_presets_enforce_socket_families() {
     }}));
     for (family, expected) in [("inet", 0), ("netlink", libc::EAFNOSUPPORT)] {
         let out = probe_with(&spec, &format!("socket:{family},dgram"));
-        assert_eq!(code(&out), Some(expected), "{out:?}");
+        assert_eq!(code(&out), Some(expected), "{}", show(&out));
     }
 }
 
@@ -1450,7 +1462,7 @@ fn threads_and_their_children_inherit_confinement_on_two_cpus() {
     )
     .unwrap();
     let out = probe_with(spec.path(), "workers");
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "{}", show(&out));
 }
 
 #[test]
@@ -1462,7 +1474,7 @@ fn spawn_preset_allows_child_process_and_blocks_namespace_creation() {
         }
     }));
     let ok = probe_with(&spec, "spawn_child");
-    assert!(ok.status.success(), "{ok:?}");
+    assert!(ok.status.success(), "{}", show(&ok));
 
     // `billet ns` invokes `unshare(CLONE_NEWPID)` which must be killed by seccomp.
     let killed = Command::new(cargo_bin!("billet"))
@@ -1473,7 +1485,12 @@ fn spawn_preset_allows_child_process_and_blocks_namespace_creation() {
         .args(["ns", "--allow-root", "--", "/bin/true"])
         .output()
         .unwrap();
-    assert_eq!(killed.status.signal(), Some(libc::SIGSYS), "{killed:?}");
+    assert_eq!(
+        killed.status.signal(),
+        Some(libc::SIGSYS),
+        "{}",
+        show(&killed)
+    );
 }
 
 #[test]
@@ -1487,10 +1504,11 @@ fn a_daemon_can_restrict_itself_further_under_the_core_preset() {
     let out = probe_with(&spec, &format!("self_sandbox:{}", file.display()));
     assert!(
         String::from_utf8_lossy(&out.stdout).contains("self-sandboxed"),
-        "{out:?}"
+        "{}",
+        show(&out)
     );
     // billet's filter still applies beneath the daemon's own.
-    assert!(killed_by_sigsys(&out), "{out:?}");
+    assert!(killed_by_sigsys(&out), "{}", show(&out));
 }
 
 // --- sockets ------------------------------------------------------------------------
@@ -1530,7 +1548,7 @@ fn sockets_reach_the_daemon_as_listen_fds() {
         &listen_spec(&json!({}), udp, tcp),
         &format!("listen:{udp},{tcp}"),
     );
-    assert_eq!(code(&out), Some(0), "{out:?}");
+    assert_eq!(code(&out), Some(0), "{}", show(&out));
 }
 
 #[test]
@@ -1544,7 +1562,7 @@ fn sockets_pass_through_namespaces_to_the_daemon() {
         &listen_spec(&json!({"namespaces": {}}), udp, tcp),
         &format!("listen:{udp},{tcp}"),
     );
-    assert_eq!(code(&out), Some(0), "{out:?}");
+    assert_eq!(code(&out), Some(0), "{}", show(&out));
 }
 
 #[test]
@@ -1552,10 +1570,11 @@ fn a_socket_that_cannot_bind_stops_billet_before_exec() {
     let taken = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
     let udp = taken.local_addr().unwrap().port();
     let out = probe_with(&listen_spec(&json!({}), udp, free_port(true)), "noop");
-    assert_eq!(code(&out), Some(1), "{out:?}");
+    assert_eq!(code(&out), Some(1), "{}", show(&out));
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("billet: sockets: dgram"),
-        "{out:?}"
+        "{}",
+        show(&out)
     );
 }
 
@@ -1579,10 +1598,11 @@ fn listen_fd_fixture() {
             .unwrap()
     };
     let refused = |out: &Output| {
-        assert_eq!(code(out), Some(1), "{out:?}");
+        assert_eq!(code(out), Some(1), "{}", show(out));
         assert!(
             String::from_utf8_lossy(&out.stderr).contains("sockets: descriptor 3 (dgram)"),
-            "{out:?}"
+            "{}",
+            show(out)
         );
     };
 
@@ -1613,5 +1633,5 @@ fn the_exec_stage_rechecks_inherited_sockets() {
         ])
         .output()
         .unwrap();
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "{}", show(&out));
 }

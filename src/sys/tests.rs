@@ -161,7 +161,7 @@ fn service_signal_fixture() {
     .unwrap()
     .wait_with_output()
     .unwrap();
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "{}", crate::fixture::show(&out));
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("SigBlk:\t0000000000000000"), "{stdout}");
     let ignored = format!("SigIgn:\t{:016x}", 1u64 << (libc::SIGPIPE - 1));
