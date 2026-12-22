@@ -1,6 +1,6 @@
 # Run node_exporter under Billet
 
-See also: [hostapd policy](hostapd.json) (untested).
+See also: [hostapd policy](hostapd.json).
 
 The [example policy](node-exporter.json) runs
 [Prometheus node_exporter](https://github.com/prometheus/node_exporter)

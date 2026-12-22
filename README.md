@@ -63,7 +63,7 @@ a [Rust library](src/lib.rs).
 | [`rlimits`](docs/SPEC.md#rlimits) | Limits for each process, such as open files |
 
 All fields: [policy reference](docs/SPEC.md#top-level-fields).
-Examples: [node_exporter](examples/README.md) and [hostapd](examples/hostapd.json) (untested).
+Examples: [node_exporter](examples/README.md) and [hostapd](examples/hostapd.json).
 
 ## Privileges
 
