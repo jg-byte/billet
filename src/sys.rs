@@ -839,28 +839,58 @@ pub(crate) fn spawn_init(
     cmd.spawn()
 }
 
+/// The highest signal number on both supported architectures.
+const KERNEL_SIGNALS: i32 = 64;
+
+/// The kernel's `struct sigaction`, which differs from libc's.
+#[repr(C)]
+struct KernelSigaction {
+    handler: libc::sighandler_t,
+    flags: libc::c_ulong,
+    restorer: usize,
+    mask: u64,
+}
+
+/// Set `signal` to `handler`, which is `SIG_DFL` or `SIG_IGN`, by system call:
+/// libc's `sigaction` refuses the signals libc reserves for itself.
+/// Async-signal-safe.
+fn kernel_disposition(signal: i32, handler: libc::sighandler_t) -> io::Result<()> {
+    debug_assert!(handler == libc::SIG_DFL || handler == libc::SIG_IGN);
+    let action = KernelSigaction {
+        handler,
+        flags: 0,
+        restorer: 0,
+        mask: 0,
+    };
+    // SAFETY: `action` has the kernel's layout and is valid for the call, no old
+    // action is asked for, and SIG_DFL and SIG_IGN run no handler code.
+    let result = unsafe {
+        libc::syscall(
+            libc::SYS_rt_sigaction,
+            signal,
+            &raw const action,
+            ptr::null_mut::<KernelSigaction>(),
+            size_of::<u64>(),
+        )
+    };
+    if result < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 /// Spawn `cmd` with the signal state a service starts with, whatever this
 /// process inherited: nothing blocked, and every signal at its default
 /// disposition. (`std` resets only `SIGPIPE`.)
 pub(crate) fn spawn_service(cmd: &mut std::process::Command) -> io::Result<std::process::Child> {
     use std::os::unix::process::CommandExt;
     let empty = sigset(&[])?;
-    // SAFETY: all-zero bytes are SIG_DFL with no flags and an empty mask.
-    let default: libc::sigaction = unsafe { std::mem::zeroed() };
-    // Linux signals 1..=31 are standard on both supported architectures.
-    // libc reserves the numbers between those and its first real-time signal.
-    let realtime = libc::SIGRTMIN()..=libc::SIGRTMAX();
-    // SAFETY: after fork the closure calls only sigaction and pthread_sigmask,
-    // both async-signal-safe, on copies made before the fork.
+    // SAFETY: after fork the closure makes only rt_sigaction system calls and
+    // calls pthread_sigmask, all async-signal-safe, on copies made before the fork.
     unsafe {
         cmd.pre_exec(move || {
-            for signal in (1..=31)
-                .chain(realtime.clone())
-                .filter(|s| !UNBLOCKABLE.contains(s))
-            {
-                if libc::sigaction(signal, &raw const default, ptr::null_mut()) < 0 {
-                    return Err(io::Error::last_os_error());
-                }
+            for signal in (1..=KERNEL_SIGNALS).filter(|s| !UNBLOCKABLE.contains(s)) {
+                kernel_disposition(signal, libc::SIG_DFL)?;
             }
             thread_mask(libc::SIG_SETMASK, &empty, None)
         });
