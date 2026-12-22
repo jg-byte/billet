@@ -77,6 +77,10 @@ workflows themselves. So does every push to `main` that changes more than
 documentation. The run's summary page lists failed and skipped tests, and failures
 are marked on the changed files. Compiled dependencies are reused between runs.
 
+Pull requests that change the flake, `nix/`, the Rust version or the dependencies
+also run the [Nix build](workflows/nix.yml). Check it before merging: it is not
+part of the required status.
+
 [Full checks](workflows/full.yml) run every Monday, on manual runs and
 before releases. They add Nix and Kani. Container jobs require
 rootless Podman. Only `main` caches the Nix store and verifier image.

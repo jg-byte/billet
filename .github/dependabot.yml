@@ -11,6 +11,14 @@ updates:
         patterns:
           - "*"
 
+  # The Rust version that CI and releases use. Nix must know it: update the flake first.
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+
   - package-ecosystem: nix
     directory: /
     schedule:
