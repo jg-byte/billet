@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run `cargo test` and report what failed, what was skipped and why.
 
-Usage: test-report.py [--title TEXT] -- cargo test [ARGS...]
+Usage: test-report.py [--title TEXT] [--rerun COMMAND] -- cargo test [ARGS...]
 
 In GitHub Actions it also writes the job summary and marks each failing line.
 """
@@ -24,33 +24,43 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
 class Suite:
+    """One test binary's output. Tests may print the output of nested test runs."""
+
     def __init__(self, name):
         self.name = name
         self.lines = []
+
+    def close(self):
+        """Read the results once all output has arrived."""
+        ends = [i for i, line in enumerate(self.lines) if RESULT.match(line)]
+        self.finished = bool(ends)
         self.passed = self.failed = 0
-        self.finished = False
-        self.blocks = {"successes": {}, "failures": {}}
-        self.section = self.block = None
-
-    def feed(self, line):
-        self.lines.append(line)
-        if line in ("successes:", "failures:"):
-            self.section, self.block = line[:-1], None
-        elif found := RESULT.match(line):
-            self.passed, self.failed = int(found[1]), int(found[2])
-            self.finished = True
-            self.section = self.block = None
-        elif self.section and (found := BLOCK.match(line)):
-            self.block = self.blocks[self.section].setdefault(found[1], [])
-        elif self.block is not None:
-            self.block.append(line)
-
-    def failures(self):
-        for test, lines in self.blocks["failures"].items():
-            yield test, "\n".join(lines).strip()
+        self.failures, self.notes = [], []
+        if not ends:
+            return
+        # The last result line is this binary's own: nested ones come before it.
+        end = ends[-1]
+        found = RESULT.match(self.lines[end])
+        self.passed, self.failed = int(found[1]), int(found[2])
+        failed = set()
+        if self.failed:
+            # The names of the failed tests are listed just above the result.
+            end = max(i for i in range(end) if self.lines[i] == "failures:")
+            failed = {line.strip() for line in self.lines[end + 1:ends[-1]] if line.strip()}
+        test, output = None, []
+        for line in [*self.lines[:end], None]:
+            header = line is not None and BLOCK.match(line)
+            if line is None or header and (test not in failed or header[1] in failed):
+                if test in failed:
+                    self.failures.append((test, "\n".join(output).strip()))
+                elif test:
+                    self.notes.append((test, output))
+                test, output = header[1] if header else None, []
+            else:
+                output.append(line)
 
     def skips(self, pattern=SKIPPED):
-        for test, lines in self.blocks["successes"].items():
+        for test, lines in self.notes:
             if found := next(filter(None, map(pattern.match, lines)), None):
                 yield test, found[1]
 
@@ -66,16 +76,20 @@ def run(command):
         if found := SUITE.match(line):
             suites.append(Suite(found[1] or f"doc tests of {found[2]}"))
             print(f"Testing {suites[-1].name}", flush=True)
-        elif suites and not suites[-1].finished:
-            suites[-1].feed(line)
+        elif suites:
+            suites[-1].lines.append(line)
             if "has been running for over" in line:
                 print(f"  {line}", flush=True)
         elif line:
             print(raw, end="", flush=True)
+    for suite in suites:
+        suite.close()
     return child.wait(), suites
 
 
-def rerun(suite, test):
+def rerun(suite, test, template):
+    if template:
+        return template.format(test=test)
     name = suite.name
     if name.startswith("doc tests"):
         return "cargo test --locked --doc"
@@ -104,7 +118,7 @@ def table(suites):
             yield suite.name, suite.passed - skipped, skipped, suite.failed, suite.finished
 
 
-def report(suites, title):
+def report(suites, title, template):
     """The plain text report."""
     rows = list(table(suites))
     width = max([len(row[0]) for row in rows] + [5])
@@ -114,9 +128,9 @@ def report(suites, title):
         if reasons := by_reason(suites, pattern):
             out += ["", heading] + [f"  {len(tests):3}  {reason}" for reason, tests in reasons]
     for suite in suites:
-        for test, output in suite.failures():
+        for test, output in suite.failures:
             out += ["", f"FAILED {suite.name}: {test}", indent(output),
-                    f"  Run it again: {rerun(suite, test)}"]
+                    f"  Run it again: {rerun(suite, test, template)}"]
         if not suite.finished:
             out += ["", f"FAILED {suite.name}: stopped before finishing. Its output:",
                     indent("\n".join(suite.lines))]
@@ -129,32 +143,35 @@ def report(suites, title):
     return "\n".join(out)
 
 
-def fenced(text):
+def fenced(text, language="text"):
     fence = "`" * max([3] + [len(run) + 1 for run in re.findall("`+", text)])
-    return f"{fence}text\n{text}\n{fence}"
+    return f"{fence}{language}\n{text}\n{fence}"
 
 
-def summary(suites, title, status):
-    """The Markdown job summary."""
+def summary(suites, title, status, template):
+    """The Markdown job summary: failures first, then totals, then what was skipped."""
     rows = list(table(suites))
-    out = [f"## {title}: {'passed' if status == 0 else 'failed'}", ""]
+    icon = "\u2705" if status == 0 else "\u274c"
     if not rows:
-        return "\n".join(out + ["The tests did not start. See the log for the build error.", ""])
-    out += ["| Suite | Passed | Skipped | Failed |", "| --- | ---: | ---: | ---: |"]
-    for name, passed, skipped, failed, finished in rows:
-        out.append(f"| `{name}` | {passed} | {skipped} | {failed if finished else 'did not finish'} |")
+        return f"## {icon} {title}\n\nThe tests did not start. See the log for the build error.\n"
+    passed, skipped, failed = (sum(row[i] for row in rows) for i in (1, 2, 3))
+    out = [f"## {icon} {title}: {failed} failed, {passed} passed, {skipped} skipped"]
     for suite in suites:
-        for test, output in suite.failures():
-            out += ["", f"### Failed: `{test}`", "", fenced(output), "", "Run it again:", "",
-                    fenced(rerun(suite, test))]
+        for test, output in suite.failures:
+            out += ["", f"### `{test}`", "", f"Failed in `{suite.name}`:", "", fenced(output), "",
+                    "Run it again:", "", fenced(rerun(suite, test, template), "sh")]
         if not suite.finished:
-            out += ["", f"### `{suite.name}` stopped before finishing", "",
+            out += ["", f"### `{suite.name}` stopped before finishing", "", "Its last lines:", "",
                     fenced("\n".join(suite.lines[-60:]))]
+    out += ["", "| Suite | Failed | Passed | Skipped |", "| :--- | ---: | ---: | ---: |"]
+    for name, ok, skips, bad, finished in rows:
+        bad = f"**{bad}**" if bad else bad
+        out.append(f"| `{name}` | {bad if finished else '**did not finish**'} | {ok} | {skips} |")
+    out.append(f"| **Total** | **{failed}** | **{passed}** | **{skipped}** |")
     if reasons := by_reason(suites):
-        count = sum(len(tests) for _, tests in reasons)
-        out += ["", f"<details><summary>{count} skipped, so not tested here</summary>", ""]
+        out += ["", "<details>", f"<summary>Skipped tests ({skipped}), not checked by this run</summary>"]
         for reason, tests in reasons:
-            out += [f"- {reason}"] + [f"  - `{test}`" for test in tests]
+            out += ["", f"**{reason}** ({len(tests)})", ""] + [f"- `{test}`" for test in tests]
         out += ["", "</details>"]
     return "\n".join(out) + "\n"
 
@@ -167,7 +184,7 @@ def annotations(suites):
         return text
 
     for suite in suites:
-        for test, output in suite.failures():
+        for test, output in suite.failures:
             where = PANIC.search(output)
             place = f"file={escape(where[1], ',:')},line={where[2]}," if where else ""
             detail = output[where.end():].strip() if where else output
@@ -177,14 +194,15 @@ def annotations(suites):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--title", default="Tests")
+    parser.add_argument("--rerun", help="command that reruns one test, with {test} for its name")
     parser.add_argument("command", nargs="+")
     args = parser.parse_args()
     status, suites = run([*args.command, "--no-fail-fast", "--", "--show-output"])
     if suites:
-        print(report(suites, args.title), flush=True)
+        print(report(suites, args.title, args.rerun), flush=True)
     if path := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(path, "a", encoding="utf-8") as file:
-            file.write(summary(suites, args.title, status))
+            file.write(summary(suites, args.title, status, args.rerun))
     if os.environ.get("GITHUB_ACTIONS") == "true":
         for line in annotations(suites):
             print(line)

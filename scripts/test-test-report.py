@@ -19,6 +19,18 @@ test tests::parses ... FAILED
 
 successes:
 
+---- tests::adds stdout ----
+
+running 1 test
+test tests::fixture ... ok
+
+successes:
+
+successes:
+    tests::fixture
+
+test result: ok. 1 passed; 0 failed; 9 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
 ---- tests::mounts stdout ----
 skipped: needs root
 
@@ -70,8 +82,8 @@ for expected in (
     "::error file=src/lib.rs,line=12,title=tests%3A%3Aparses failed::50%25 done: exit status: 1%0A",
 ):
     assert expected in result.stdout, f"missing {expected!r} in:\n{result.stdout}"
-for expected in ("## Tests: failed", "| `src/lib.rs` | 1 | 1 | 1 |",
-                 "| `tests/crash.rs` | 0 | 0 | did not finish |",
-                 "### Failed: `tests::parses`", "1 skipped, so not tested here"):
+for expected in ("## \u274c Tests: 1 failed, 1 passed, 1 skipped", "### `tests::parses`",
+                 "| `src/lib.rs` | **1** | 1 | 1 |", "| `tests/crash.rs` | **did not finish** | 0 | 0 |",
+                 "**needs root** (1)\n\n- `src/lib.rs: tests::mounts`"):
     assert expected in markdown, f"missing {expected!r} in:\n{markdown}"
 print("test-report.py: ok")

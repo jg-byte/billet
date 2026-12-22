@@ -6,6 +6,10 @@ Thank you for your interest in contributing to `billet`.
 
 All contributions are licensed under the [Apache-2.0](../LICENSE) license.
 
+## Commits
+
+Sign your commits. `main` accepts only signed commits.
+
 ## Local Checks
 
 Run the following from the repository root on Linux before opening a pull

@@ -13,11 +13,12 @@ build-static:
 test:
 	python3 scripts/test-report.py -- cargo test --locked
 
-# On a disposable machine only: runs every test as root.
+# On a disposable machine only: runs every test as root, or those matching TEST.
 test-root:
 	CARGO_TARGET_$(shell echo $(MUSL_TARGET) | tr a-z- A-Z_)_RUNNER='bash scripts/as-root.sh' \
-		python3 scripts/test-report.py --title "Tests as root" -- \
-		cargo test --locked --target $(MUSL_TARGET)
+		python3 scripts/test-report.py --title "Tests as root" \
+		--rerun "make test-root TEST={test}" -- \
+		cargo test --locked --target $(MUSL_TARGET) $(TEST)
 
 test-musl:
 	cargo test --locked --target $(MUSL_TARGET)
