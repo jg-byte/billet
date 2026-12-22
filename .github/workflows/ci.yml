@@ -65,13 +65,23 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Download actionlint and verify its checksum
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "$SHA256  actionlint.tar.gz" | sha256sum --check
+          tar -xzf actionlint.tar.gz actionlint
       - name: Check scripts and workflows
         run: |
           shellcheck scripts/*.sh
           python3 -m py_compile scripts/*.py
           bash scripts/test-ci-scope.sh
           python3 scripts/test-test-report.py
-          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$RUNNER_TEMP/actionlint"
           python3 -m json.tool docs/spec.schema.json > /dev/null
 
   format:
