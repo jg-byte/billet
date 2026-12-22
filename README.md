@@ -15,6 +15,21 @@ applied, the service does not start.
 > untrusted code safe to run. Expect breaking changes
 > before 1.0.
 
+## Need to sandbox a service without systemd or a container?
+
+Billet is for Linux hosts that start services from runit, s6, OpenRC, dinit or a
+script. One JSON policy limits an installed program's user, files, network,
+system calls and resources. It needs no image or container runtime, and leaves
+restarts and logging to your service manager.
+
+| If you | Consider |
+| --- | --- |
+| Already run the service under systemd | [systemd's own sandboxing](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Sandboxing) |
+| Deploy container images | [Podman](https://podman.io/) or another container runtime |
+| Sandbox desktop apps as an ordinary user | [bubblewrap](https://github.com/containers/bubblewrap) |
+
+More detail: [launcher comparison](docs/COMPARISONS.md).
+
 ## Commands
 
 | Command | Function |
@@ -24,6 +39,9 @@ applied, the service does not start.
 | `billet ns -- CMD` | Runs a command in its own namespaces, without a policy |
 | `billet import UNIT` | Converts a systemd service unit into a policy |
 | `billet explain` | Reads kernel logs and names what a policy blocked |
+
+Billet resets [signals](docs/SPEC.md#signals), so `nohup` does not keep a service
+running after its terminal closes. Use `setsid billet ...` or a service manager.
 
 All options: [command reference](docs/SPEC.md#command-line). The crate also provides
 a [Rust library](src/lib.rs).
