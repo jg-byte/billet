@@ -15,11 +15,14 @@ applied, the service does not start.
 > untrusted code safe to run. Expect breaking changes
 > before 1.0.
 
-## When to use Billet
+## Running services without systemd?
 
-Billet is for Linux hosts that start services with runit, s6, OpenRC, dinit or
-scripts. It runs programs installed on the host, not container images. The
-service manager handles restarts and logging.
+systemd can sandbox the services it starts. Billet does this for services started
+by runit, s6, OpenRC, dinit or a script, using one JSON policy per service. It
+runs programs installed on the host, and the service manager still handles
+restarts and logging.
+
+Other tools fit these cases better:
 
 | Case | Alternative |
 | --- | --- |
