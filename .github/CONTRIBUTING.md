@@ -71,12 +71,11 @@ A successful guest prints `BILLET_VM_PASSED`.
 
 ## Continuous integration
 
-Pull requests and pushes to `main` run the [CI checks](workflows/ci.yml).
-Rust changes run formatting, Clippy, tests, tests as root and example validation,
-each as its own check. The run's summary page lists failed and skipped tests, and
-failures are marked on the changed files. Compiled
-dependencies are reused between runs. Documentation-only PRs keep the required
-status without compiling. Preview a branch with `bash scripts/ci-scope.sh origin/main`.
+Every pull request runs the [CI checks](workflows/ci.yml): formatting, Clippy,
+documentation, tests, tests as root, example policies, and the scripts and
+workflows themselves. So does every push to `main` that changes more than
+documentation. The run's summary page lists failed and skipped tests, and failures
+are marked on the changed files. Compiled dependencies are reused between runs.
 
 [Full checks](workflows/full.yml) run every Monday, on manual runs and
 before releases. They add Nix and Kani. Container jobs require

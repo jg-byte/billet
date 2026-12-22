@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths-ignore: ['**/*.md', '.github/ISSUE_TEMPLATE/**']
+    paths-ignore: ['*.md', 'docs/**/*.md', '.github/**/*.md', '.github/ISSUE_TEMPLATE/**']
   schedule:
     - cron: "41 5 * * 1"
   workflow_dispatch:
@@ -27,37 +27,8 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
-  select:
-    name: Choose which checks to run
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      checks: ${{ steps.select.outputs.checks }}
-    steps:
-      - name: Check out the code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
-      - name: Select checks and validate the version
-        id: select
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          test "$EUID" -ne 0
-          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
-            BASE=--all
-          else
-            git show "$BASE:Cargo.toml" > "$RUNNER_TEMP/base-Cargo.toml"
-            python3 scripts/check-version.py "$RUNNER_TEMP/base-Cargo.toml"
-          fi
-          checks=$(bash scripts/ci-scope.sh "$BASE" | paste -sd, -)
-          echo "checks=$checks" >> "$GITHUB_OUTPUT"
-
   scripts:
     name: Lint and test scripts and workflows
-    needs: select
-    if: contains(needs.select.outputs.checks, 'tooling')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -65,6 +36,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+      - name: Validate the version
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^' || github.event.before }}
+        run: |
+          if [[ -n "$BASE" && ! "$BASE" =~ ^0+$ ]]; then
+            git show "$BASE:Cargo.toml" > "$RUNNER_TEMP/base-Cargo.toml"
+            python3 scripts/check-version.py "$RUNNER_TEMP/base-Cargo.toml"
+          fi
       - name: Download actionlint and verify its checksum
         env:
           VERSION: 1.7.12
@@ -79,15 +59,12 @@ jobs:
         run: |
           shellcheck scripts/*.sh
           python3 -m py_compile scripts/*.py
-          bash scripts/test-ci-scope.sh
           python3 scripts/test-test-report.py
           "$RUNNER_TEMP/actionlint"
           python3 -m json.tool docs/spec.schema.json > /dev/null
 
   format:
     name: Check Rust formatting
-    needs: select
-    if: contains(needs.select.outputs.checks, 'rust')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -104,8 +81,6 @@ jobs:
 
   lint:
     name: Lint Rust code
-    needs: select
-    if: contains(needs.select.outputs.checks, 'rust')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -123,8 +98,6 @@ jobs:
 
   docs:
     name: Build documentation
-    needs: select
-    if: contains(needs.select.outputs.checks, 'rust')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -139,8 +112,6 @@ jobs:
 
   tests:
     name: Test Rust code and example policies
-    needs: select
-    if: contains(needs.select.outputs.checks, 'rust')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -158,8 +129,6 @@ jobs:
 
   root:
     name: Test Rust code as root
-    needs: select
-    if: contains(needs.select.outputs.checks, 'rust')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -181,17 +150,17 @@ jobs:
         shell: bash
         run: make test-root
 
-  # The required status. Checks that a change does not need are skipped.
+  # The one status that main requires.
   check:
     name: All required checks passed
     if: always()
-    needs: [select, scripts, format, lint, docs, tests, root]
+    needs: [scripts, format, lint, docs, tests, root]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require every selected check to pass
+      - name: Require every check to pass
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "$RESULTS"
-          [[ " $RESULTS " != *" failure "* && " $RESULTS " != *" cancelled "* ]]
+          for result in $RESULTS; do [[ "$result" == success ]]; done
