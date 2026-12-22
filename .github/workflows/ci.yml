@@ -30,7 +30,8 @@ jobs:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
@@ -48,7 +49,7 @@ jobs:
           fi
           checks=$(bash scripts/ci-scope.sh "$BASE" | paste -sd, -)
           echo "checks=$checks" >> "$GITHUB_OUTPUT"
-      - name: Validate automation
+      - name: Check scripts and workflows
         if: contains(steps.select.outputs.checks, 'tooling')
         run: |
           shellcheck scripts/*.sh
@@ -57,7 +58,8 @@ jobs:
           python3 scripts/test-test-report.py
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           python3 -m json.tool docs/spec.schema.json > /dev/null
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore downloaded crates
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: contains(steps.select.outputs.checks, 'rust')
         with:
           path: ~/.cargo/registry/cache
