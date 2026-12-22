@@ -1,6 +1,9 @@
 name: Full checks
 
 on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
   workflow_call:
 
 permissions:

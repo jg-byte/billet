@@ -3,7 +3,7 @@
 These are bounded checks of specific functions, not a verification of the whole
 program. Kani checks the seccomp planner over the bounded inputs described below.
 [Full CI](../.github/workflows/full.yml) runs the proofs every Monday,
-on manual CI runs and before releases.
+on manual runs and before releases.
 
 ## Running the proofs
 

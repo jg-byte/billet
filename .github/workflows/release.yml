@@ -40,8 +40,14 @@ jobs:
       contents: read
     uses: ./.github/workflows/ci.yml
 
+  full:
+    needs: verify
+    permissions:
+      contents: read
+    uses: ./.github/workflows/full.yml
+
   binaries:
-    needs: ci
+    needs: [ci, full]
     # Artifact attestations and arm64 runners are free only for public repositories.
     if: github.event.repository.visibility == 'public'
     strategy:
@@ -79,9 +85,10 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: [verify, ci, binaries]
+    needs: [verify, ci, full, binaries]
     if: >-
       !cancelled() && needs.verify.result == 'success' && needs.ci.result == 'success' &&
+      needs.full.result == 'success' &&
       (needs.binaries.result == 'success' ||
        (github.event.repository.visibility == 'private' && needs.binaries.result == 'skipped'))
     runs-on: ubuntu-24.04

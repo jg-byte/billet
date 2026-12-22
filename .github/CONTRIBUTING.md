@@ -78,7 +78,7 @@ failures are marked on the changed files. Compiled
 dependencies are reused between runs. Documentation-only PRs keep the required
 status without compiling. Preview a branch with `bash scripts/ci-scope.sh origin/main`.
 
-[Full checks](workflows/full.yml) run every Monday, on manual CI runs and
+[Full checks](workflows/full.yml) run every Monday, on manual runs and
 before releases. They add Nix and Kani. Container jobs require
 rootless Podman. Only `main` caches the Nix store and verifier image.
 
