@@ -1,4 +1,12 @@
 {
+  "comment": [
+    "Untested: hostapd has not been run under this policy.",
+    "CAP_NET_ADMIN on the host's network reaches every interface, route and firewall rule.",
+    "Set uid and gid to a dedicated account that owns /run/hostapd.",
+    "Make hostapd.conf readable only by that user: it can hold the Wi-Fi password.",
+    "Remove ctrl_interface_group from hostapd.conf: hostapd would be killed for calling lchown.",
+    "Members of the gid group can use hostapd_cli and control the access point."
+  ],
   "namespaces": {},
   "cgroup": { "name": "hostapd", "memoryMax": 67108864, "pidsMax": 16 },
   "creds": { "uid": 970, "gid": 970, "caps": ["net_admin", "net_raw"] },

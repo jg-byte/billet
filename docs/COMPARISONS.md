@@ -208,7 +208,7 @@ reload, shutdown and denial of access outside the service's role.
   using `sockets`. Billet binds those sockets in the launcher's network
   namespace before switching namespaces.
 
-These are deployment considerations. The [hostapd example](../examples/hostapd.md)
+These are deployment considerations. The [hostapd example](../examples/hostapd.json)
 is untested, and there is no Hickory DNS example yet.
 
 ## Roadmap
