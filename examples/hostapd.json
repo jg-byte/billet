@@ -1,0 +1,20 @@
+{
+  "namespaces": {},
+  "cgroup": { "name": "hostapd", "memoryMax": 67108864, "pidsMax": 16 },
+  "creds": { "uid": 970, "gid": 970, "caps": ["net_admin", "net_raw"] },
+  "landlock": {
+    "grants": [
+      { "path": "/usr", "access": "rx" },
+      { "path": "/etc/ld.so.cache", "access": "ro" },
+      { "path": "/etc/hostapd", "access": "ro" },
+      { "path": "/run/hostapd", "access": "rw" },
+      { "path": "/sys", "access": "ro" },
+      { "path": "/dev/urandom", "access": "ro" }
+    ]
+  },
+  "seccompPresets": {
+    "sets": ["service"],
+    "socketFamilies": ["unix", "inet", "inet6", "netlink", "packet"]
+  },
+  "clearEnv": true
+}

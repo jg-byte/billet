@@ -63,7 +63,7 @@ a [Rust library](src/lib.rs).
 | [`rlimits`](docs/SPEC.md#rlimits) | Limits for each process, such as open files |
 
 All fields: [policy reference](docs/SPEC.md#top-level-fields).
-Example: [node_exporter](examples/README.md).
+Examples: [node_exporter](examples/README.md) and [hostapd](examples/hostapd.md) (untested).
 
 ## Privileges
 
@@ -88,7 +88,7 @@ cargo build --release --locked
 ## Documentation
 
 - [Policy reference](docs/SPEC.md) and [JSON Schema](docs/spec.schema.json)
-- [Example](examples/README.md)
+- [Examples](examples/README.md)
 - [Launcher comparison](docs/COMPARISONS.md) and [roadmap](docs/COMPARISONS.md#roadmap)
 - Contributions are welcome: see [Contributing](.github/CONTRIBUTING.md)
 - [Report a vulnerability](.github/SECURITY.md) · [Apache-2.0](LICENSE)

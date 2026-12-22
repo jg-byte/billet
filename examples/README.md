@@ -1,5 +1,7 @@
 # Run node_exporter under Billet
 
+See also [hostapd](hostapd.md), an untested starting point.
+
 The [example policy](node-exporter.json) runs
 [Prometheus node_exporter](https://github.com/prometheus/node_exporter)
 with a listener on `127.0.0.1:9100`. It assumes the Debian or Ubuntu
