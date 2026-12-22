@@ -15,6 +15,23 @@ applied, the service does not start.
 > untrusted code safe to run. Expect breaking changes
 > before 1.0.
 
+## Running services without systemd?
+
+systemd can sandbox the services it starts. Billet does this for services started
+by runit, s6, OpenRC, dinit or a script, using one JSON policy per service. It
+runs programs installed on the host, and the service manager still handles
+restarts and logging.
+
+Other tools fit these cases better:
+
+| Case | Alternative |
+| --- | --- |
+| Services managed by systemd | [systemd sandboxing options](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Sandboxing) |
+| Container images | [Podman](https://podman.io/) |
+| Desktop applications | [bubblewrap](https://github.com/containers/bubblewrap) |
+
+See the [launcher comparison](docs/COMPARISONS.md) for details.
+
 ## Commands
 
 | Command | Function |
@@ -24,6 +41,9 @@ applied, the service does not start.
 | `billet ns -- CMD` | Runs a command in its own namespaces, without a policy |
 | `billet import UNIT` | Converts a systemd service unit into a policy |
 | `billet explain` | Reads kernel logs and names what a policy blocked |
+
+Billet resets [signals](docs/SPEC.md#signals), so `nohup` does not keep a service
+running after its terminal closes. Use `setsid billet ...` or a service manager.
 
 All options: [command reference](docs/SPEC.md#command-line). The crate also provides
 a [Rust library](src/lib.rs).
@@ -58,7 +78,7 @@ Billet needs the privileges for the setup the policy requests.
 ## Build
 
 - Linux 6.12 or later, with seccomp and Landlock
-- x86-64 or ARM64
+- 64-bit only: x86-64 or ARM64
 - [Rust 1.100.1 or later](Cargo.toml)
 
 ```sh
