@@ -1,0 +1,20 @@
+name: Reuse compiled dependencies
+description: Keep Cargo downloads and compiled dependencies between runs of a job.
+inputs:
+  target:
+    description: Cargo target directory
+    default: target
+runs:
+  using: composite
+  steps:
+    - id: rust
+      shell: bash
+      run: echo "version=$(rustc -vV | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    # GitHub never lets main read what a pull request saved.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ${{ inputs.target }}
+        key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/**') }}
+        restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ steps.rust.outputs.version }}-

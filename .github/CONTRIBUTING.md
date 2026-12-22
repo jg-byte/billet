@@ -71,10 +71,11 @@ A successful guest prints `BILLET_VM_PASSED`.
 
 ## Continuous integration
 
-Pull requests and pushes to `main` run one [CI check](workflows/ci.yml).
+Pull requests and pushes to `main` run the [CI checks](workflows/ci.yml).
 Rust changes run formatting, Clippy, tests, tests as root and example validation,
-each as its own step. The run's summary page lists failed and skipped tests, and
-failures are marked on the changed files. Documentation-only PRs keep the required
+each as its own check. The run's summary page lists failed and skipped tests, and
+failures are marked on the changed files. Compiled
+dependencies are reused between runs. Documentation-only PRs keep the required
 status without compiling. Preview a branch with `bash scripts/ci-scope.sh origin/main`.
 
 [Full checks](workflows/full.yml) run every Monday, on manual CI runs and
