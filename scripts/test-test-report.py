@@ -48,6 +48,12 @@ thread 'tests::parses' (7) panicked at src/lib.rs:12:5:
   stdout: empty
   stderr:
     failures:
+---- tests::parses stdout ----
+thread 'tests::parses' (9) panicked at src/inner.rs:34:9:
+100% wrong
+failures:
+    tests::parses
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
 
 
 failures:
@@ -79,7 +85,7 @@ for expected in (
     "Run it again: cargo test --locked --lib tests::parses -- --exact",
     "FAILED tests/crash.rs: stopped before finishing.",
     "  src/lib.rs           1        1       1",
-    "::error file=src/lib.rs,line=12,title=tests%3A%3Aparses failed::50%25 done: exit status: 1%0A",
+    "::error file=src/inner.rs,line=34,title=tests%3A%3Aparses failed::100%25 wrong%0A",
 ):
     assert expected in result.stdout, f"missing {expected!r} in:\n{result.stdout}"
 for expected in ("## \u274c Tests: 1 failed, 1 passed, 1 skipped", "### `tests::parses`",
