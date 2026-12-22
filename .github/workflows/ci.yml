@@ -28,7 +28,7 @@ env:
 
 jobs:
   select:
-    name: Select checks
+    name: Choose which checks to run
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -85,7 +85,7 @@ jobs:
           python3 -m json.tool docs/spec.schema.json > /dev/null
 
   format:
-    name: Format
+    name: Check Rust formatting
     needs: select
     if: contains(needs.select.outputs.checks, 'rust')
     runs-on: ubuntu-24.04
@@ -103,7 +103,7 @@ jobs:
           }
 
   lint:
-    name: Lint
+    name: Lint Rust code
     needs: select
     if: contains(needs.select.outputs.checks, 'rust')
     runs-on: ubuntu-24.04
@@ -122,7 +122,7 @@ jobs:
         run: cargo clippy --locked --target x86_64-unknown-linux-musl --all-targets -- -D warnings
 
   docs:
-    name: Documentation
+    name: Build documentation
     needs: select
     if: contains(needs.select.outputs.checks, 'rust')
     runs-on: ubuntu-24.04
@@ -138,7 +138,7 @@ jobs:
         run: make doc
 
   tests:
-    name: Tests and examples
+    name: Test Rust code and example policies
     needs: select
     if: contains(needs.select.outputs.checks, 'rust')
     runs-on: ubuntu-24.04
@@ -157,7 +157,7 @@ jobs:
         run: make check-examples
 
   root:
-    name: Tests as root
+    name: Test Rust code as root
     needs: select
     if: contains(needs.select.outputs.checks, 'rust')
     runs-on: ubuntu-24.04
