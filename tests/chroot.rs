@@ -496,11 +496,11 @@ fn run_suid_probe(probe: &Path, spec: &Value) -> String {
         .env("BILLET_SUID_PROBE", "1")
         .assert()
         .success();
+    // With one test thread, libtest prints the test's name earlier on the line.
     String::from_utf8_lossy(&assert.get_output().stdout)
         .lines()
-        .find(|line| line.starts_with("EUID="))
-        .unwrap_or_default()
-        .to_owned()
+        .find_map(|line| line.find("EUID=").map(|start| line[start..].to_owned()))
+        .expect("the probe did not print its EUID")
 }
 
 #[test]
