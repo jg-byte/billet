@@ -15,20 +15,19 @@ applied, the service does not start.
 > untrusted code safe to run. Expect breaking changes
 > before 1.0.
 
-## Need to sandbox a service without systemd or a container?
+## When to use Billet
 
-Billet is for Linux hosts that start services from runit, s6, OpenRC, dinit or a
-script. One JSON policy limits an installed program's user, files, network,
-system calls and resources. It needs no image or container runtime, and leaves
-restarts and logging to your service manager.
+Billet is for Linux hosts that start services with runit, s6, OpenRC, dinit or
+scripts. It runs programs installed on the host, not container images. The
+service manager handles restarts and logging.
 
-| If you | Consider |
+| Case | Alternative |
 | --- | --- |
-| Already run the service under systemd | [systemd's own sandboxing](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Sandboxing) |
-| Deploy container images | [Podman](https://podman.io/) or another container runtime |
-| Sandbox desktop apps as an ordinary user | [bubblewrap](https://github.com/containers/bubblewrap) |
+| Services managed by systemd | [systemd sandboxing options](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Sandboxing) |
+| Container images | [Podman](https://podman.io/) |
+| Desktop applications | [bubblewrap](https://github.com/containers/bubblewrap) |
 
-More detail: [launcher comparison](docs/COMPARISONS.md).
+See the [launcher comparison](docs/COMPARISONS.md) for details.
 
 ## Commands
 
