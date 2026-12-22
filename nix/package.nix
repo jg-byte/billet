@@ -41,6 +41,11 @@ let
       "-C link-arg=-Wl,-z,relro,-z,now,-z,noexecstack"
     ];
 
+    # Each build runs in a differently named directory. Keep it out of the binary.
+    preConfigure = ''
+      export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$NIX_BUILD_TOP=/build"
+    '';
+
     meta = {
       description = "Launch Linux services under a JSON sandbox policy";
       homepage = "https://github.com/jg-byte/billet";
