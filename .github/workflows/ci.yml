@@ -55,7 +55,7 @@ jobs:
           echo "checks=$checks" >> "$GITHUB_OUTPUT"
 
   scripts:
-    name: Scripts and workflows
+    name: Lint and test scripts and workflows
     needs: select
     if: contains(needs.select.outputs.checks, 'tooling')
     runs-on: ubuntu-24.04
@@ -75,7 +75,7 @@ jobs:
             "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
           echo "$SHA256  actionlint.tar.gz" | sha256sum --check
           tar -xzf actionlint.tar.gz actionlint
-      - name: Check scripts and workflows
+      - name: Lint and test
         run: |
           shellcheck scripts/*.sh
           python3 -m py_compile scripts/*.py
