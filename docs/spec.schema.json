@@ -1,0 +1,834 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/jg-byte/billet/main/docs/spec.schema.json",
+  "title": "billet confinement specification",
+  "description": "Declarative JSON confinement spec for billet (--spec <FILE>).",
+  "type": "object",
+  "additionalProperties": false,
+  "anyOf": [
+    {
+      "required": [
+        "namespaces"
+      ]
+    },
+    {
+      "required": [
+        "cgroup"
+      ]
+    },
+    {
+      "required": [
+        "chroot"
+      ]
+    },
+    {
+      "required": [
+        "creds"
+      ]
+    },
+    {
+      "required": [
+        "landlock"
+      ]
+    },
+    {
+      "required": [
+        "seccomp"
+      ]
+    },
+    {
+      "required": [
+        "seccompPresets"
+      ]
+    }
+  ],
+  "not": {
+    "required": [
+      "seccomp",
+      "seccompPresets"
+    ]
+  },
+  "properties": {
+    "$schema": {
+      "description": "Not accepted by billet at runtime (deny_unknown_fields); configure schema association in your editor instead.",
+      "not": {}
+    },
+    "namespaces": {
+      "$ref": "#/$defs/namespaces"
+    },
+    "cgroup": {
+      "$ref": "#/$defs/cgroup"
+    },
+    "chroot": {
+      "$ref": "#/$defs/chroot"
+    },
+    "creds": {
+      "$ref": "#/$defs/creds"
+    },
+    "allowRoot": {
+      "type": "boolean",
+      "default": false,
+      "description": "When billet holds UID 0, run the daemon with billet's own UIDs and GIDs without setting creds.uid and creds.gid. Without it, such a launch requires both."
+    },
+    "landlock": {
+      "$ref": "#/$defs/landlock"
+    },
+    "seccomp": {
+      "$ref": "#/$defs/seccomp"
+    },
+    "seccompPresets": {
+      "$ref": "#/$defs/seccompPresets"
+    },
+    "clearEnv": {
+      "type": "boolean",
+      "default": false,
+      "description": "Clear all inherited environment variables before applying env."
+    },
+    "mdwe": {
+      "type": "boolean",
+      "default": true,
+      "description": "Enforce PR_SET_MDWE (PR_MDWE_REFUSE_EXEC_GAIN) memory W^X lock."
+    },
+    "env": {
+      "type": "object",
+      "description": "Environment variables set before execve. Keys must be non-empty and free of '=' and NUL; values must be NUL-free.",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[^=\\u0000]+$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[^\\u0000]*$"
+      }
+    },
+    "envFiles": {
+      "type": "array",
+      "description": "Environment files in systemd's EnvironmentFile= format, read at startup as root. Each must be a regular file owned by root and writable by no one else; a leading '-' lets it be missing. Later files override earlier ones, and env overrides them all.",
+      "items": {
+        "type": "string",
+        "pattern": "^-?/[^\\u0000]*$"
+      }
+    },
+    "comment": {
+      "type": "array",
+      "description": "Notes for people reading the spec. billet ignores them.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "keepFds": {
+      "type": "array",
+      "description": "Inherited pipe or socket file descriptors (>= 3) preserved across execve. All other non-stdio descriptors are marked CLOEXEC.",
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 3,
+        "maximum": 2147483647
+      }
+    },
+    "sockets": {
+      "type": "array",
+      "description": "Sockets billet binds and passes at descriptors 3, 4, ... with LISTEN_PID, LISTEN_FDS and LISTEN_FDNAMES. keepFds may not overlap them, and env may not set LISTEN_* when any are declared.",
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/socket"
+      }
+    },
+    "cwd": {
+      "$ref": "#/$defs/absPath",
+      "description": "Working directory to chdir into after chroot and creds (before landlock and seccomp)."
+    },
+    "umask": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 511,
+      "description": "File mode creation mask (0..=0o777, decimal in JSON, e.g. 63 for 0o077)."
+    },
+    "rlimits": {
+      "$ref": "#/$defs/rlimits"
+    },
+    "oomScoreAdj": {
+      "type": "integer",
+      "minimum": -1000,
+      "maximum": 1000,
+      "description": "The service's oom_score_adj, set before chroot and creds."
+    }
+  },
+  "$defs": {
+    "access": {
+      "type": "string",
+      "enum": [
+        "rx",
+        "ro",
+        "rw"
+      ],
+      "description": "Access level: read+execute (rx), read-only (ro), or read-write (rw)."
+    },
+    "absPath": {
+      "type": "string",
+      "pattern": "^/[^\\u0000]*$",
+      "description": "NUL-free absolute path."
+    },
+    "nonRootAbsPath": {
+      "type": "string",
+      "pattern": "^/[^\\u0000]+$",
+      "description": "NUL-free absolute path other than '/'."
+    },
+    "mountEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "access"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/nonRootAbsPath"
+        },
+        "access": {
+          "$ref": "#/$defs/access"
+        }
+      }
+    },
+    "manifestEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "access"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absPath"
+        },
+        "access": {
+          "$ref": "#/$defs/access"
+        }
+      }
+    },
+    "grant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "access"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absPath"
+        },
+        "access": {
+          "$ref": "#/$defs/access"
+        },
+        "ioctl": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow Landlock device ioctl (LANDLOCK_ACCESS_FS_IOCTL_DEV) on this path."
+        }
+      }
+    },
+    "namespaces": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Run the daemon under a built-in PID 1 in fresh PID, IPC, mount, and UTS namespaces.",
+      "properties": {
+        "mountProc": {
+          "type": "boolean",
+          "default": false,
+          "description": "Mount a private procfs at /proc for the new PID namespace."
+        },
+        "privateTmp": {
+          "type": "boolean",
+          "default": false,
+          "description": "Mount an empty private tmpfs (mode 1777, nosuid, nodev) at /tmp and, if it is a directory, /var/tmp."
+        },
+        "netNone": {
+          "type": "boolean",
+          "default": false,
+          "description": "Create an empty private network namespace with loopback down (mutually exclusive with netLoopback and netPath)."
+        },
+        "netLoopback": {
+          "type": "boolean",
+          "default": false,
+          "description": "Create a private network namespace with loopback (127.0.0.1 / ::1) up (mutually exclusive with netNone and netPath)."
+        },
+        "netPath": {
+          "$ref": "#/$defs/absPath",
+          "description": "Existing Linux network namespace path (e.g. /run/netns/<name>) to join via setns(CLONE_NEWNET) (mutually exclusive with netNone and netLoopback)."
+        }
+      }
+    },
+    "cgroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "description": "Place the service tree in a cgroup v2 under <root>/<name> and remove it on exit.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "Cgroup directory name."
+        },
+        "root": {
+          "$ref": "#/$defs/absPath",
+          "default": "/sys/fs/cgroup",
+          "description": "Cgroup v2 mount root."
+        },
+        "memoryMax": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Physical memory limit in bytes (memory.max; also sets memory.swap.max = 0)."
+        },
+        "pidsMax": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Maximum processes and threads in the service tree (pids.max)."
+        },
+        "cpuQuotaPercent": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "CPU bandwidth quota as a percentage of one core (cpu.max)."
+        },
+        "cpuWeight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "description": "CPU share against sibling cgroups (cpu.weight)."
+        },
+        "cpus": {
+          "type": "string",
+          "pattern": "^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$",
+          "description": "The only CPUs the service may run on (cpuset.cpus), e.g. \"0-1,3\". Billet refuses to start unless the kernel grants exactly this set."
+        },
+        "memoryHigh": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Bytes above which the group is throttled and reclaimed (memory.high); at most memoryMax."
+        },
+        "oomGroup": {
+          "type": "boolean",
+          "default": false,
+          "description": "Have the OOM killer kill the whole group together (memory.oom.group)."
+        }
+      }
+    },
+    "chroot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root"
+      ],
+      "description": "Enter an existing root directory or build a read-only tmpfs root with bind mounts.",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/nonRootAbsPath"
+        },
+        "mounts": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/mountEntry"
+          }
+        },
+        "manifests": {
+          "type": "array",
+          "default": [],
+          "description": "Files listing one absolute path per line to bind-mount with the given access.",
+          "items": {
+            "$ref": "#/$defs/manifestEntry"
+          }
+        },
+        "tmpfsSize": {
+          "type": "integer",
+          "minimum": 4096,
+          "default": 1048576,
+          "description": "tmpfs root size in bytes (requires at least one mount or manifest)."
+        }
+      }
+    },
+    "creds": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Drop UID/GID/supplementary groups, bound capabilities, lock securebits, and set no_new_privs. When billet holds UID 0 it requires both uid and gid here unless allowRoot is set.",
+      "properties": {
+        "uid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967294
+        },
+        "gid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967294
+        },
+        "clearGroups": {
+          "type": "boolean",
+          "default": true
+        },
+        "caps": {
+          "type": "array",
+          "default": [],
+          "description": "Linux capability names (case-insensitive, optional cap_ prefix).",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "securebits": {
+          "type": "array",
+          "default": [],
+          "description": "Linux securebit names (case-insensitive, optional secbit_ prefix).",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "noNewPrivs": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "landlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Fail-closed Landlock filesystem, network, IPC scope, and permission rules.",
+      "properties": {
+        "grants": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/grant"
+          }
+        },
+        "allowAbi4": {
+          "type": "boolean",
+          "default": false,
+          "description": "Lower minimum required Landlock ABI from 6 to 4 when older kernels are targeted."
+        },
+        "allowedCapabilities": {
+          "type": "array",
+          "description": "Requires Landlock ABI >= 12. Omit to leave unrestricted; empty array denies all capabilities.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "allowedNamespaces": {
+          "type": "array",
+          "description": "Requires Landlock ABI >= 12. Omit to leave unrestricted; empty array denies all namespace creation.",
+          "items": {
+            "type": "string",
+            "enum": [
+              "mount",
+              "ipc",
+              "uts",
+              "pid",
+              "user",
+              "net",
+              "cgroup",
+              "time"
+            ]
+          }
+        },
+        "connectSendUdp": {
+          "type": "array",
+          "description": "Requires Landlock ABI >= 10. Allowed remote UDP destination ports (1-65535). Omit to leave unrestricted; empty array denies all.",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        },
+        "bindUdp": {
+          "type": "array",
+          "description": "Requires Landlock ABI >= 10. Allowed local UDP bind ports (0 permits ephemeral bind). Omit to leave unrestricted; empty array denies all.",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        },
+        "resolveUnix": {
+          "type": "array",
+          "description": "Requires Landlock ABI >= 9. Allowed pathname Unix domain socket paths. Omit to leave unrestricted; empty array denies all.",
+          "items": {
+            "$ref": "#/$defs/absPath"
+          }
+        },
+        "bindTcp": {
+          "type": "array",
+          "default": [],
+          "description": "Allowed TCP bind ports (1-65535). Empty array denies all TCP binds.",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        },
+        "connectTcp": {
+          "type": "array",
+          "default": [],
+          "description": "Allowed TCP connect ports (1-65535). Empty array denies all TCP connects.",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        }
+      }
+    },
+    "seccompAction": {
+      "type": "string",
+      "enum": [
+        "SCMP_ACT_KILL",
+        "SCMP_ACT_KILL_PROCESS",
+        "SCMP_ACT_KILL_THREAD",
+        "SCMP_ACT_TRAP",
+        "SCMP_ACT_ERRNO",
+        "SCMP_ACT_TRACE",
+        "SCMP_ACT_ALLOW",
+        "SCMP_ACT_LOG"
+      ]
+    },
+    "seccompDefaultAction": {
+      "type": "string",
+      "enum": [
+        "SCMP_ACT_KILL",
+        "SCMP_ACT_KILL_PROCESS",
+        "SCMP_ACT_KILL_THREAD",
+        "SCMP_ACT_TRAP",
+        "SCMP_ACT_ERRNO"
+      ],
+      "description": "Default action must deny syscalls; ALLOW, LOG, TRACE, and NOTIFY are rejected."
+    },
+    "seccompArg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "value",
+        "op"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "value": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "valueTwo": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "SCMP_CMP_NE",
+            "SCMP_CMP_LT",
+            "SCMP_CMP_LE",
+            "SCMP_CMP_EQ",
+            "SCMP_CMP_GE",
+            "SCMP_CMP_GT",
+            "SCMP_CMP_MASKED_EQ"
+          ]
+        }
+      }
+    },
+    "seccompSyscall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "names",
+        "action"
+      ],
+      "properties": {
+        "names": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "action": {
+          "$ref": "#/$defs/seccompAction"
+        },
+        "errnoRet": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/seccompArg"
+          }
+        }
+      }
+    },
+    "seccomp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "defaultAction"
+      ],
+      "description": "OCI runtime-spec linux.seccomp profile (mutually exclusive with seccompPresets).",
+      "properties": {
+        "defaultAction": {
+          "$ref": "#/$defs/seccompDefaultAction"
+        },
+        "defaultErrnoRet": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "architectures": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "syscalls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/seccompSyscall"
+          }
+        }
+      }
+    },
+    "seccompPresets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sets"
+      ],
+      "description": "Named seccomp syscall sets expanded into a default-deny OCI profile (mutually exclusive with seccomp).",
+      "properties": {
+        "sets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "core",
+              "net",
+              "fsWrite",
+              "threads",
+              "timers",
+              "spawn",
+              "clock",
+              "service"
+            ]
+          }
+        },
+        "socketFamilies": {
+          "type": "array",
+          "description": "Socket families socket(2) may create. Omitted: unix, inet and inet6 with the service set, none otherwise.",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "unix",
+              "inet",
+              "inet6",
+              "netlink",
+              "packet"
+            ]
+          }
+        },
+        "allow": {
+          "type": "array",
+          "default": [],
+          "uniqueItems": true,
+          "description": "Additional syscall names to allow (cannot include socket or forbidden syscalls).",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "rlimitValue": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Sets both soft and hard limits to this value."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "soft",
+            "hard"
+          ],
+          "properties": {
+            "soft": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "hard": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "rlimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional POSIX resource limits (RLIMIT_CORE is always forced to 0; RLIMIT_RTPRIO is 0 unless rtprio is set).",
+      "properties": {
+        "nofile": {
+          "$ref": "#/$defs/rlimitValue"
+        },
+        "nproc": {
+          "$ref": "#/$defs/rlimitValue"
+        },
+        "fsize": {
+          "$ref": "#/$defs/rlimitValue"
+        },
+        "memlock": {
+          "$ref": "#/$defs/rlimitValue"
+        },
+        "cpu": {
+          "$ref": "#/$defs/rlimitValue"
+        },
+        "as": {
+          "$ref": "#/$defs/rlimitValue"
+        },
+        "stack": {
+          "$ref": "#/$defs/rlimitValue"
+        },
+        "rtprio": {
+          "$ref": "#/$defs/rlimitValue"
+        },
+        "msgqueue": {
+          "$ref": "#/$defs/rlimitValue"
+        }
+      }
+    },
+    "socket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "protocol",
+        "address"
+      ],
+      "description": "A socket bound before confinement. Names may repeat. No two IP sockets may share (protocol, address, device), and no two Unix sockets a path; packet sockets may repeat.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[!-9;-~]{1,255}$",
+          "description": "LISTEN_FDNAMES entry: printable ASCII without ':'."
+        },
+        "protocol": {
+          "enum": [
+            "udp",
+            "tcp",
+            "unix",
+            "unixgram",
+            "seqpacket",
+            "packet",
+            "rawpacket"
+          ],
+          "description": "udp: UDP socket. tcp: TCP socket, already listening. unix: Unix stream socket, already listening. unixgram: Unix datagram socket. seqpacket: Unix message socket, already listening. packet: AF_PACKET SOCK_DGRAM socket (no link-layer header). rawpacket: AF_PACKET SOCK_RAW socket (whole frames)."
+        },
+        "address": {
+          "type": "string",
+          "description": "For udp and tcp, IPv4 a.b.c.d:port or IPv6 [addr]:port, port 1-65535. For unix, unixgram and seqpacket, an absolute path of at most 107 bytes, in a directory owned by root and writable by no one else; a socket already there is replaced. For packet and rawpacket, the ethertype received: ipv4, arp, ipv6, or 0x and four hex digits."
+        },
+        "device": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 15,
+          "pattern": "^[^/:\\s\\u0000]+$",
+          "not": {
+            "enum": [
+              ".",
+              ".."
+            ]
+          },
+          "description": "Network device: SO_BINDTODEVICE for an IP socket; required for a packet socket, which is bound to its index."
+        },
+        "filter": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4096,
+          "items": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            ]
+          },
+          "description": "Packet sockets only: classic BPF receive filter as [code, jt, jf, k] instructions (tcpdump -dd order), attached before the socket receives anything and locked with SO_LOCK_FILTER."
+        },
+        "broadcast": {
+          "type": "boolean",
+          "default": false,
+          "description": "Set SO_BROADCAST (udp only)."
+        },
+        "reuseAddr": {
+          "type": "boolean",
+          "default": false,
+          "description": "Set SO_REUSEADDR before binding (udp and tcp only)."
+        },
+        "v6Only": {
+          "type": "boolean",
+          "default": false,
+          "description": "IPv6 addresses only: accept IPv6 connections alone (IPV6_V6ONLY). billet always sets the option, so net.ipv6.bindv6only does not decide it."
+        },
+        "owner": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967294,
+          "description": "Unix sockets only: the socket file's owner (UID)."
+        },
+        "group": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967294,
+          "description": "Unix sockets only: the socket file's group (GID)."
+        },
+        "mode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 511,
+          "description": "Unix sockets only: the socket file's permissions, 0o666 by default (decimal in JSON, e.g. 432 for 0o660)."
+        }
+      }
+    }
+  }
+}

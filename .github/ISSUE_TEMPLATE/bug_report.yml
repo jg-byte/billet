@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a non-sensitive bug in billet
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Report potential isolation bypasses through the [security policy](https://github.com/jg-byte/billet/security/policy). Remove secrets and private paths from examples."
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Concise description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Kernel & architecture
+      placeholder: "Linux 6.12.x, aarch64 / x86_64"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Spec & reproduction
+      description: Minimal JSON spec, command line, and error output.
+      render: sh
+    validations:
+      required: true

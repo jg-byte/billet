@@ -1,0 +1,53 @@
+name: Full checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  nix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rootless
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: ${{ runner.temp }}/nix
+          key: nix-user-${{ runner.arch }}-${{ hashFiles('scripts/ci-nix.sh', 'flake.lock', 'Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Nix flake check
+        run: bash scripts/ci-nix.sh flake check -L
+
+  kani:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rootless
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: ${{ runner.temp }}/kani.tar
+          key: kani-podman-${{ runner.arch }}-${{ hashFiles('scripts/Containerfile.kani') }}
+      - name: Prepare the pinned verifier
+        run: |
+          if [[ -f "$RUNNER_TEMP/kani.tar" ]]; then
+            podman load --input "$RUNNER_TEMP/kani.tar"
+          else
+            podman build --layers=false --tag localhost/kani:ci --file scripts/Containerfile.kani scripts
+            if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+              podman save --output "$RUNNER_TEMP/kani.tar" localhost/kani:ci
+            fi
+          fi
+      - name: Verify proofs and cover goals
+        env:
+          CONTAINER_ENGINE: podman
+          KANI_IMAGE: localhost/kani:ci
+        run: ./scripts/kani.sh -Z unstable-options --harness-timeout 10m

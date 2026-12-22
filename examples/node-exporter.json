@@ -1,0 +1,30 @@
+{
+  "namespaces": { "mountProc": true },
+  "cgroup": {
+    "name": "node-exporter",
+    "memoryMax": 134217728,
+    "pidsMax": 64,
+    "cpuQuotaPercent": 50
+  },
+  "creds": { "uid": 65534, "gid": 65534 },
+  "landlock": {
+    "grants": [
+      { "path": "/usr", "access": "rx" },
+      { "path": "/proc", "access": "ro" },
+      { "path": "/sys", "access": "ro" },
+      { "path": "/var/lib/prometheus/node-exporter", "access": "ro" }
+    ],
+    "bindTcp": [],
+    "connectTcp": []
+  },
+  "seccompPresets": {
+    "sets": ["service"],
+    "socketFamilies": ["unix", "inet", "inet6", "netlink"],
+    "allow": ["adjtimex"]
+  },
+  "sockets": [
+    { "name": "metrics", "protocol": "tcp", "address": "127.0.0.1:9100" }
+  ],
+  "clearEnv": true,
+  "rlimits": { "nofile": 1024 }
+}

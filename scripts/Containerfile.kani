@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Kani 0.68 ships a compiler older than Billet's MSRV. Build the verifier
+# from a pinned upstream revision with its own rust-toolchain.toml.
+
+# Pin the multi-platform index for both x86_64 CI and aarch64 development.
+FROM docker.io/library/rust:1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2 AS build
+ARG KANI_REV=43434091158fb9abbcd9ab218bd9b048098b5996
+WORKDIR /opt/kani
+RUN git init -q \
+ && git fetch --depth 1 https://github.com/model-checking/kani.git "$KANI_REV" \
+ && git checkout --detach FETCH_HEAD \
+ && git submodule update --init --depth 1 charon \
+ && rustup show active-toolchain
+
+# Reuse upstream's Linux CBMC tool suite (including the ARM64 build).
+RUN case "$(uname -m)" in \
+      aarch64) sha=0042d2688bf1550270def4a79c96aaeea138631818cb4ab5480120f2d51a942c ;; \
+      x86_64) sha=32e2b484d73ede0bbf64a2cf0879c4259422497d8aec4ee67d448de9ae7843d3 ;; \
+      *) exit 1 ;; \
+    esac \
+ && bundle="kani-0.68.0-$(uname -m)-unknown-linux-gnu" \
+ && curl -fsSL "https://github.com/model-checking/kani/releases/download/kani-0.68.0/$bundle.tar.gz" -o /tmp/kani.tar.gz \
+ && echo "$sha  /tmp/kani.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/kani.tar.gz -C /usr/local --strip-components=1 \
+      "kani-0.68.0/bin/cbmc" "kani-0.68.0/bin/goto-cc" "kani-0.68.0/bin/goto-instrument" "kani-0.68.0/bin/goto-analyzer" "kani-0.68.0/bin/kissat" \
+ && rm /tmp/kani.tar.gz \
+ && . ./kani-dependencies && cbmc --version | grep -F "$CBMC_VERSION"
+
+# Keep scratch builds out of the image. Reuse the pinned nightly without
+# the compiler development components needed only to build Kani.
+RUN cargo bundle \
+ && rm -rf target \
+ && mkdir /dist \
+ && tar -xzf kani-*-unknown-linux-gnu.tar.gz -C /dist --strip-components=1 \
+ && sysroot="$(rustc --print sysroot)" \
+ && rustup component remove --toolchain "$(cat /dist/rust-toolchain-version)" \
+      rustc-dev rust-src llvm-tools rustfmt \
+ && mv "$sysroot" /dist/toolchain \
+ && rm -rf /dist/toolchain/share /dist/playback \
+ && ln -s kani-driver /dist/bin/cargo-kani
+
+FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates gcc libc6-dev python3 \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=build /dist /opt/kani
+ENV PATH="/opt/kani/bin:/opt/kani/toolchain/bin:${PATH}" \
+    CARGO_HOME=/usr/local/cargo
+RUN cargo kani --version

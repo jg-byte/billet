@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', '.github/ISSUE_TEMPLATE/**']
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Keep the required status even when a documentation change needs no build.
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: setpriv --no-new-privs bash --noprofile --norc -eo pipefail {0}
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+      - name: Select checks and validate the version
+        id: select
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          test "$EUID" -ne 0
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            BASE=--all
+          else
+            git show "$BASE:Cargo.toml" > "$RUNNER_TEMP/base-Cargo.toml"
+            python3 scripts/check-version.py "$RUNNER_TEMP/base-Cargo.toml"
+          fi
+          checks=$(bash scripts/ci-scope.sh "$BASE" | paste -sd, -)
+          echo "checks=$checks" >> "$GITHUB_OUTPUT"
+      - name: Validate automation
+        if: contains(steps.select.outputs.checks, 'tooling')
+        run: |
+          shellcheck scripts/*.sh
+          python3 -m py_compile scripts/*.py
+          bash scripts/test-ci-scope.sh
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          python3 -m json.tool docs/spec.schema.json > /dev/null
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: contains(steps.select.outputs.checks, 'rust')
+        with:
+          path: ~/.cargo/registry/cache
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
+      - name: Check Rust and examples
+        if: contains(steps.select.outputs.checks, 'rust')
+        run: |
+          cargo fmt --all -- --check
+          make check
+          cargo clippy --locked --target x86_64-unknown-linux-musl --all-targets -- -D warnings
+          make test check-examples
+
+  full:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/full.yml

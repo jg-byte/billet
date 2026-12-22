@@ -1,0 +1,11 @@
+name: Require rootless Podman
+description: Refuse host root and rootful container engines before building or testing.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        if (( EUID == 0 )) || [[ $(podman info --format '{{.Host.Security.Rootless}}') != true ]]; then
+          echo '::error::CI requires a non-root runner and rootless Podman'
+          exit 1
+        fi

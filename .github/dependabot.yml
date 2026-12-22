@@ -1,0 +1,44 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      rust-deps:
+        patterns:
+          - "*"
+
+  - package-ecosystem: nix
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      flake-inputs:
+        patterns:
+          - "*"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  # Base images of scripts/Containerfile.kani. Kani itself is updated by hand.
+  - package-ecosystem: docker
+    directory: /scripts
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      kani-images:
+        patterns:
+          - "*"
