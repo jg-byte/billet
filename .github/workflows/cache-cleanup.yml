@@ -8,13 +8,14 @@ permissions: {}
 
 jobs:
   delete:
+    name: Delete the caches of a closed pull request
     if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      - name: Delete this pull request's caches
+      - name: Delete the caches
         env:
           GH_TOKEN: ${{ github.token }}
           REF: refs/pull/${{ github.event.number }}/merge

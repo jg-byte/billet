@@ -26,10 +26,9 @@ let
       ];
     };
 
-    # Privileged namespace/cgroup integration tests require CAP_SYS_ADMIN and are
-    # skipped during sandboxed Nix builds. Run ordinary library tests in native
-    # package builds.
-    doCheck = stdenv.buildPlatform == stdenv.hostPlatform;
+    # Run the unit tests on the build that ships. The integration tests need
+    # privileges that a Nix build lacks.
+    doCheck = stdenv.buildPlatform.canExecute stdenv.hostPlatform;
 
     hardeningEnable = [
       "relro"
@@ -40,6 +39,11 @@ let
       "-C relocation-model=pie"
       "-C link-arg=-Wl,-z,relro,-z,now,-z,noexecstack"
     ];
+
+    # Each build runs in a differently named directory. Keep it out of the binary.
+    preConfigure = ''
+      export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$NIX_BUILD_TOP=/build"
+    '';
 
     meta = {
       description = "Launch Linux services under a JSON sandbox policy";

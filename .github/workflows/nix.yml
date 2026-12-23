@@ -1,0 +1,52 @@
+name: Nix
+
+# Not a required check: GitHub leaves a required check pending when paths skip it.
+on:
+  pull_request:
+    paths:
+      - flake.nix
+      - flake.lock
+      - nix/**
+      - rust-toolchain.toml
+      - Cargo.toml
+      - Cargo.lock
+      - scripts/ci-nix.sh
+      - .github/workflows/nix.yml
+      - .github/actions/rootless/**
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  nix:
+    name: Check the Nix build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require rootless Podman
+        uses: ./.github/actions/rootless
+      - name: Restore and save the Nix store
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/nix
+          key: nix-user-${{ runner.arch }}-${{ hashFiles('scripts/ci-nix.sh') }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Restore the Nix store
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/nix
+          key: nix-user-${{ runner.arch }}-${{ hashFiles('scripts/ci-nix.sh') }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'rust-toolchain.toml') }}
+          # After an update, start from the store that main saved before it.
+          restore-keys: nix-user-${{ runner.arch }}-${{ hashFiles('scripts/ci-nix.sh') }}-
+      - name: Build and test the release programs
+        run: bash scripts/ci-nix.sh flake check -L

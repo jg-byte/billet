@@ -107,7 +107,12 @@ fn private_mount_namespace(flags: UnshareFlags) -> io::Result<()> {
 
 /// Bring `lo` up inside the current private network namespace via `SIOCSIFFLAGS`.
 pub(crate) fn bring_loopback_up() -> io::Result<()> {
+    use rustix::ioctl::{Opcode, Updater, ioctl};
     use rustix::net::{AddressFamily, SocketFlags, SocketType, socket_with};
+
+    // From `<linux/sockios.h>`.
+    const SIOCGIFFLAGS: Opcode = 0x8913;
+    const SIOCSIFFLAGS: Opcode = 0x8914;
 
     let sock = socket_with(
         AddressFamily::INET,
@@ -116,14 +121,6 @@ pub(crate) fn bring_loopback_up() -> io::Result<()> {
         None,
     )
     .map_err(io::Error::from)?;
-    #[allow(
-        clippy::useless_conversion,
-        reason = "libc::Ioctl is c_ulong, the SIOC* type, on glibc but c_int on musl"
-    )]
-    let (get_flags, set_flags) = (
-        libc::Ioctl::try_from(libc::SIOCGIFFLAGS).expect("SIOCGIFFLAGS fits"),
-        libc::Ioctl::try_from(libc::SIOCSIFFLAGS).expect("SIOCSIFFLAGS fits"),
-    );
     let up = libc::c_short::try_from(libc::IFF_UP | libc::IFF_RUNNING)
         .expect("IFF_UP | IFF_RUNNING fits in c_short");
     // SAFETY: `ifreq` holds only integers, byte arrays and unions of them, so
@@ -131,18 +128,14 @@ pub(crate) fn bring_loopback_up() -> io::Result<()> {
     let mut req: libc::ifreq = unsafe { std::mem::zeroed() };
     req.ifr_name[0] = libc::c_char::try_from(b'l').expect("ASCII fits in c_char");
     req.ifr_name[1] = libc::c_char::try_from(b'o').expect("ASCII fits in c_char");
-    // SAFETY: `sock` is open and `req` is a valid `ifreq` that outlives the call,
-    // naming "lo" with the trailing NUL inside `IFNAMSIZ`.
-    if unsafe { libc::ioctl(sock.as_raw_fd(), get_flags, &raw mut req) } < 0 {
-        return Err(io::Error::last_os_error());
-    }
+    // SAFETY: this request reads the name and fills in the flags of an `ifreq`.
+    // `req` names "lo" with the trailing NUL inside `IFNAMSIZ`.
+    unsafe { ioctl(&sock, Updater::<SIOCGIFFLAGS, _>::new(&mut req)) }?;
     // SAFETY: every field of the `ifr_ifru` union is plain data and the union is
     // initialized (zeroed, then filled in by SIOCGIFFLAGS).
     unsafe { req.ifr_ifru.ifru_flags |= up };
-    // SAFETY: as for SIOCGIFFLAGS above.
-    if unsafe { libc::ioctl(sock.as_raw_fd(), set_flags, &raw mut req) } < 0 {
-        return Err(io::Error::last_os_error());
-    }
+    // SAFETY: this request reads the name and flags of an `ifreq`.
+    unsafe { ioctl(&sock, Updater::<SIOCSIFFLAGS, _>::new(&mut req)) }?;
     Ok(())
 }
 
@@ -839,53 +832,37 @@ pub(crate) fn spawn_init(
     cmd.spawn()
 }
 
-/// Linux numbers its signals from 1 to this.
-const KERNEL_SIGNALS: i32 = 64;
-
-/// The kernel's `struct sigaction`, which differs from libc's.
-#[repr(C)]
-struct KernelSigaction {
-    handler: libc::sighandler_t,
-    flags: u64,
-    restorer: u64,
-    mask: u64,
-}
-
-const _: () = assert!(size_of::<KernelSigaction>() == 32);
-
-/// Set `signal` to `handler`, which is `SIG_DFL` or `SIG_IGN`, by system call:
-/// libc's `sigaction` refuses the signals libc reserves for itself.
-/// Async-signal-safe.
-fn kernel_disposition(signal: i32, handler: libc::sighandler_t) -> io::Result<()> {
+/// Set `signal` to `handler`, which is `SIG_DFL` or `SIG_IGN`, with no flags,
+/// and return the disposition it had. Async-signal-safe.
+fn set_disposition(signal: i32, handler: libc::sighandler_t) -> io::Result<libc::sigaction> {
     debug_assert!(handler == libc::SIG_DFL || handler == libc::SIG_IGN);
-    let action = KernelSigaction {
-        handler,
-        flags: 0,
-        restorer: 0,
-        mask: 0,
-    };
-    // SAFETY: `action` has the kernel's layout and is valid for the call, no old
-    // action is asked for, and SIG_DFL and SIG_IGN run no handler code.
-    syscall_status(unsafe {
-        libc::syscall(
-            libc::SYS_rt_sigaction,
-            signal,
-            &raw const action,
-            ptr::null_mut::<KernelSigaction>(),
-            size_of::<u64>(),
-        )
-    })
+    // SAFETY: all-zero bytes are a valid `sigaction`: no flags and an empty mask.
+    let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+    action.sa_sigaction = handler;
+    // SAFETY: as for `action`; the kernel fills it in.
+    let mut previous: libc::sigaction = unsafe { std::mem::zeroed() };
+    // SAFETY: both are valid for the call, and SIG_DFL and SIG_IGN run no
+    // code in this process.
+    if unsafe { libc::sigaction(signal, &raw const action, &raw mut previous) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(previous)
 }
 
 /// Give this process the signal state a service starts with, whatever it
 /// inherited: every signal at its default disposition, and nothing blocked.
-/// Both last across `execve`. (`std` resets only `SIGPIPE`.)
+/// Both last across `execve`. (`std` resets only `SIGPIPE`.) The signals
+/// between the standard and real-time ones belong to libc and are left alone.
 ///
-/// Async-signal-safe: it makes only `rt_sigaction` system calls and calls
-/// `sigemptyset` and `pthread_sigmask`.
+/// Async-signal-safe: it calls only `sigaction`, `sigemptyset` and
+/// `pthread_sigmask`.
 pub(crate) fn reset_signals() -> io::Result<()> {
-    for signal in (1..=KERNEL_SIGNALS).filter(|s| !UNBLOCKABLE.contains(s)) {
-        kernel_disposition(signal, libc::SIG_DFL)?;
+    let standard = 1..=libc::SIGSYS;
+    let real_time = libc::SIGRTMIN()..=libc::SIGRTMAX();
+    for signal in standard.chain(real_time) {
+        if !UNBLOCKABLE.contains(&signal) {
+            set_disposition(signal, libc::SIG_DFL)?;
+        }
     }
     thread_mask(libc::SIG_SETMASK, &sigset(&[])?, None)
 }
@@ -958,19 +935,8 @@ struct Disposition {
 }
 
 impl Disposition {
-    /// Set `signal` to `handler`, which is `SIG_DFL` or `SIG_IGN`, with no flags.
     fn set(signal: i32, handler: libc::sighandler_t) -> io::Result<Self> {
-        debug_assert!(handler == libc::SIG_DFL || handler == libc::SIG_IGN);
-        // SAFETY: all-zero bytes are a valid `sigaction`: no flags and an empty mask.
-        let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
-        action.sa_sigaction = handler;
-        // SAFETY: as for `action`; the kernel fills it in.
-        let mut previous: libc::sigaction = unsafe { std::mem::zeroed() };
-        // SAFETY: both are valid for the call, and SIG_DFL and SIG_IGN run no
-        // code in this process.
-        if unsafe { libc::sigaction(signal, &raw const action, &raw mut previous) } < 0 {
-            return Err(io::Error::last_os_error());
-        }
+        let previous = set_disposition(signal, handler)?;
         Ok(Self { signal, previous })
     }
 }
