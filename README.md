@@ -10,10 +10,9 @@ Launches a Linux service under a JSON sandbox policy. If a restriction cannot be
 applied, the service does not start.
 
 > [!IMPORTANT]
-> **Use at your own risk.** Billet is pre-1.0 and has not been audited. No claims are
-> made about its security, correctness or completeness. It does not make
-> untrusted code safe to run. Expect breaking changes
-> before 1.0.
+> **Billet is pre-1.0 and has not had a security audit.** It may have bugs or missing
+> features, and breaking changes are expected before 1.0. It does not make untrusted
+> code safe to run. Use it at your own risk.
 
 ## Running services without systemd?
 
