@@ -13,7 +13,7 @@ permissions: {}
 
 jobs:
   analyze:
-    name: CodeQL (${{ matrix.language }})
+    name: Scan the code for vulnerabilities
     # Code scanning is free only for public repositories.
     if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-24.04
