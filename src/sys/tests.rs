@@ -146,11 +146,6 @@ fn service_signal_fixture() {
     inherited.thread_block().unwrap();
     // SAFETY: SIG_IGN installs no handler code.
     unsafe { signal(Signal::SIGHUP, SigHandler::SigIgn) }.unwrap();
-    // The signals between the standard and real-time ones, which libc reserves.
-    for signal in 32..libc::SIGRTMIN() {
-        kernel_disposition(signal, libc::SIG_IGN).unwrap();
-        assert!(status_bit("SigIgn:", signal));
-    }
     let out = spawn_service(
         std::process::Command::new(std::env::current_exe().unwrap())
             .args([

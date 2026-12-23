@@ -57,7 +57,8 @@ Check the host's core collector policy before running a service with secrets.
 ### Signals
 
 A daemon starts with every signal at its default action and none blocked,
-whatever launched Billet. `nohup` therefore does not keep it running after its
+whatever launched Billet, except the few signals that the C library reserves for
+itself, which are left alone. `nohup` therefore does not keep it running after its
 terminal closes. Use `setsid` or a service manager:
 
 ```sh
