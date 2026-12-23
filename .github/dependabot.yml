@@ -1,53 +1,36 @@
 version: 2
+
+# One pull request a week with every update. Security fixes come separately.
+multi-ecosystem-groups:
+  weekly:
+    schedule:
+      interval: weekly
+
 updates:
   - package-ecosystem: cargo
     directory: /
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-    groups:
-      rust-deps:
-        patterns:
-          - "*"
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
-  # The Rust version that CI and releases use. Nix must know it: update the flake first.
+  # The Rust version that CI and releases use.
   - package-ecosystem: rust-toolchain
     directory: /
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
   - package-ecosystem: nix
     directory: /
-    schedule:
-      interval: weekly
-    groups:
-      flake-inputs:
-        patterns:
-          - "*"
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
   # "/" covers the workflows only. List each shared action that pins a version.
   - package-ecosystem: github-actions
     directories: [/, /.github/actions/cargo-cache]
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-    groups:
-      actions:
-        patterns:
-          - "*"
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
   # Base images of scripts/Containerfile.kani. Kani itself is updated by hand.
   - package-ecosystem: docker
     directory: /scripts
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-    groups:
-      kani-images:
-        patterns:
-          - "*"
+    patterns: ["*"]
+    multi-ecosystem-group: weekly

@@ -1,6 +1,12 @@
 name: Full checks
 
 on:
+  # Nothing else on a pull request builds these containers.
+  pull_request:
+    paths:
+      - scripts/Containerfile.*
+      - scripts/kani*
+      - .github/workflows/full.yml
   schedule:
     - cron: "41 5 * * 1"
   workflow_dispatch:
@@ -9,9 +15,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: full-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   nix:
     name: Nix
+    # On pull requests, nix.yml runs by itself when it is needed.
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/nix.yml
 
   kani:
