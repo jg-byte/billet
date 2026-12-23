@@ -7,11 +7,11 @@ The [example policy](node-exporter.json) runs
 with a listener on `127.0.0.1:9100`. It assumes the Debian or Ubuntu
 `prometheus-node-exporter` package layout and a scraper on the same host.
 
-From the repository root, [build Billet](../README.md#build) and
+From the repository root, [install Billet](../README.md#install) and
 check the policy. The check works even if the exporter isn't installed.
 
 ```sh
-target/release/billet --check-spec examples/node-exporter.json
+billet --check-spec examples/node-exporter.json
 ```
 
 ## `node-exporter.json`
@@ -60,7 +60,7 @@ require an empty non-root parent for domain controllers. Under a delegated
 hierarchy, have the host manager enable the controllers and provide that
 parent instead.
 
-**At deployment**, install `target/release/billet` as
+**At deployment**, install `billet` as
 `/usr/local/bin/billet`. Copy [node-exporter.json](node-exporter.json) to
 `/etc/billet/node-exporter.json` and use the following `cgroup` value.
 Keep the file and its parent directory root-owned and writable only by

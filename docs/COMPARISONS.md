@@ -20,7 +20,7 @@ manager handles restarts, logging and application readiness.
 All of these configurations share the host kernel. If the threat model
 requires a separate kernel, use a virtual machine. Billet has not been
 audited. Review the [trust assumptions](SPEC.md#process-lifetime-and-trust-assumptions)
-and [Kani scope](KANI.md) before adopting it.
+and [Kani proof](../src/seccomp/filter/proofs.rs) before adopting it.
 
 ## At a glance
 
