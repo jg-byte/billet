@@ -63,8 +63,8 @@ jobs:
           "$RUNNER_TEMP/actionlint"
           python3 -m json.tool docs/spec.schema.json > /dev/null
 
-  format:
-    name: Check Rust formatting
+  lint:
+    name: Check formatting, lints and documentation
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -72,42 +72,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Reuse compiled dependencies
+        uses: ./.github/actions/cargo-cache
       - name: Check formatting
         run: |
           cargo fmt --all -- --check || {
             echo "::error title=Formatting::Run 'cargo fmt --all' and commit the result."
             exit 1
           }
-
-  lint:
-    name: Lint Rust code
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out the code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Reuse compiled dependencies
-        uses: ./.github/actions/cargo-cache
       - name: Run Clippy
+        if: ${{ !cancelled() }}
         run: make lint
       - name: Run Clippy for musl
         if: ${{ !cancelled() }}
         run: cargo clippy --locked --target x86_64-unknown-linux-musl --all-targets -- -D warnings
-
-  docs:
-    name: Build documentation
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out the code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Reuse compiled dependencies
-        uses: ./.github/actions/cargo-cache
       - name: Build documentation
+        if: ${{ !cancelled() }}
         run: make doc
 
   tests:
@@ -154,7 +134,7 @@ jobs:
   check:
     name: All required checks passed
     if: always()
-    needs: [scripts, format, lint, docs, tests, root]
+    needs: [scripts, lint, tests, root]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
