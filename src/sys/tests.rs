@@ -132,6 +132,9 @@ fn signal_fixture() {
     assert!(status_bit("SigIgn:", libc::SIGCHLD));
 }
 
+/// The line of /proc/<pid>/status for a thread that blocks no signal.
+const NOTHING_BLOCKED: &str = "SigBlk:\t0000000000000000";
+
 /// What `spawn_service` hands a service: nothing blocked and nothing ignored
 /// but `SIGPIPE`, which the Rust runtime of this probe ignores itself.
 #[test]
@@ -163,7 +166,7 @@ fn service_signal_fixture() {
     .unwrap();
     assert!(out.status.success(), "{}", crate::fixture::show(&out));
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("SigBlk:\t0000000000000000"), "{stdout}");
+    assert!(stdout.contains(NOTHING_BLOCKED), "{stdout}");
     let ignored = format!("SigIgn:\t{:016x}", 1u64 << (libc::SIGPIPE - 1));
     assert!(stdout.contains(&ignored), "{stdout}");
 }
@@ -175,12 +178,11 @@ fn service_signal_probe() {
     let read = || {
         std::fs::read_to_string(format!("/proc/self/task/{}/status", std::process::id())).unwrap()
     };
-    // libc blocks every signal it can while the main thread creates this one.
-    let unblockable = [libc::SIGKILL, libc::SIGSTOP].map(|signal| 1u64 << (signal - 1));
-    let creating = format!("SigBlk:\t{:016x}", !(unblockable[0] | unblockable[1]));
+    // libc blocks signals while the main thread creates this one, then restores
+    // the mask it had. A signal that the service inherited blocked stays blocked.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let mut status = read();
-    while status.contains(&creating) && std::time::Instant::now() < deadline {
+    while !status.contains(NOTHING_BLOCKED) && std::time::Instant::now() < deadline {
         std::thread::yield_now();
         status = read();
     }
