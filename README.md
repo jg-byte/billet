@@ -74,11 +74,21 @@ Billet needs the privileges for the setup the policy requests.
 | Policy with `namespaces` or `cgroup` | Billet stays running as supervisor, with [its original credentials](docs/SPEC.md#process-lifetime-and-trust-assumptions) |
 | Any other policy | The service replaces Billet and keeps its PID |
 
-## Build
+## Install
 
 - Linux 6.12 or later, with seccomp and Landlock
 - 64-bit only: x86-64 or ARM64
-- [Rust 1.100.1 or later](Cargo.toml)
+
+Download `billet` for your architecture from the
+[latest release](https://github.com/jg-byte/billet/releases/latest), then verify
+and install it. On x86-64:
+
+```sh
+gh attestation verify billet-x86_64-linux --repo jg-byte/billet
+sudo install -m 755 billet-x86_64-linux /usr/local/bin/billet
+```
+
+Or build from source with [Rust 1.100.1 or later](Cargo.toml):
 
 ```sh
 cargo build --release --locked

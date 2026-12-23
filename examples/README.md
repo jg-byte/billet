@@ -7,7 +7,7 @@ The [example policy](node-exporter.json) runs
 with a listener on `127.0.0.1:9100`. It assumes the Debian or Ubuntu
 `prometheus-node-exporter` package layout and a scraper on the same host.
 
-From the repository root, [build Billet](../README.md#build) and
+From the repository root, [build Billet](../README.md#install) and
 check the policy. The check works even if the exporter isn't installed.
 
 ```sh
