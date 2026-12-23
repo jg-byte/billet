@@ -6,20 +6,20 @@
 [![CodeQL](https://github.com/jg-byte/billet/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/jg-byte/billet/actions/workflows/codeql.yml?query=branch%3Amain)
 [![Latest release](https://img.shields.io/github/v/release/jg-byte/billet)](https://github.com/jg-byte/billet/releases/latest)
 
-Launches a Linux service under a JSON sandbox policy. If a restriction cannot be
-applied, the service does not start.
+Sandboxing launcher for Linux services, written in Rust.
 
 > [!IMPORTANT]
 > **Billet is pre-1.0 and has not had a security audit.** It may have bugs or missing
 > features, and breaking changes are expected before 1.0. It does not make untrusted
 > code safe to run. Use it at your own risk.
 
-## Running services without systemd?
+## Sandboxing services on minimal Linux systems
 
-systemd can sandbox the services it starts. Billet does this for services started
-by runit, s6, OpenRC, dinit or a script, using one JSON policy per service. It
-runs programs installed on the host, and the service manager still handles
-restarts and logging.
+Billet is designed to restrict each service to the permissions defined in a JSON
+policy: its credentials, resource limits, and access to files, ports and system
+calls. Billet attempts to prevent the service from starting if the restrictions
+cannot be applied. It is intended for systems without systemd or a container
+runtime, such as routers and appliances.
 
 Other tools fit these cases better:
 
