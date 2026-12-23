@@ -40,6 +40,10 @@ fn any_action() -> Action {
 /// syscalls, and every syscall and choice of matching rules, the filters
 /// `filter_groups` selects combine to the profile's meaning, and a permitted
 /// syscall always has a matching rule that permits it.
+///
+/// Argument matches are symbolic booleans, and the kernel is assumed to apply
+/// the most restrictive action. Building the filters, ordering them for
+/// installation and compiling them to BPF are left to unit tests.
 #[kani::proof]
 #[kani::unwind(6)]
 fn filter_groups_preserve_the_profile_s_meaning() {

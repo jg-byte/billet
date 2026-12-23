@@ -10,10 +10,9 @@ Launches a Linux service under a JSON sandbox policy. If a restriction cannot be
 applied, the service does not start.
 
 > [!IMPORTANT]
-> **Use at your own risk.** Billet is pre-1.0 and has not been audited. No claims are
-> made about its security, correctness or completeness. It does not make
-> untrusted code safe to run. Expect breaking changes
-> before 1.0.
+> **Billet is pre-1.0 and has not had a security audit.** It may have bugs or missing
+> features, and breaking changes are expected before 1.0. It does not make untrusted
+> code safe to run. Use it at your own risk.
 
 ## Running services without systemd?
 
@@ -75,14 +74,16 @@ Billet needs the privileges for the setup the policy requests.
 | Policy with `namespaces` or `cgroup` | Billet stays running as supervisor, with [its original credentials](docs/SPEC.md#process-lifetime-and-trust-assumptions) |
 | Any other policy | The service replaces Billet and keeps its PID |
 
-## Build
+## Install
 
 - Linux 6.12 or later, with seccomp and Landlock
 - 64-bit only: x86-64 or ARM64
-- [Rust 1.100.1 or later](Cargo.toml)
+
+Download a binary from the [latest release](https://github.com/jg-byte/billet/releases/latest),
+or install from source with [Rust 1.100.1 or later](Cargo.toml):
 
 ```sh
-cargo build --release --locked
+cargo install --locked --git https://github.com/jg-byte/billet
 ```
 
 ## Documentation

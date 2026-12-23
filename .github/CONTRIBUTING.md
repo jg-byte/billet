@@ -38,6 +38,11 @@ When modifying the seccomp planner (`src/seccomp/filter.rs`), also run:
 make kani
 ```
 
+`make kani` needs Podman and runs one solver at a time to limit memory use. Set
+`CONTAINER_ENGINE=docker` to use Docker, `KANI_JOBS` to run more solvers and
+`KANI_MEMORY_LIMIT` to cap the container's memory. To run one proof, use
+`./scripts/kani.sh --harness NAME`. The comment on each proof states its limits.
+
 ### Privileged tests
 
 `make test` skips tests that need root. CI runs them on every Rust change. To
