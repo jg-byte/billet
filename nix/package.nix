@@ -53,9 +53,22 @@ let
       platforms = lib.platforms.linux;
     };
   };
+
+  # rustc drops relocation-model=pie without a warning where it is unsupported.
+  hardeningCheck.postFixup = ''
+    for bin in "$out"/bin/*; do
+      $READELF -hW "$bin" | grep -E 'Type: +DYN' > /dev/null ||
+        { echo "$bin is not position-independent"; exit 1; }
+      $READELF -lW "$bin" | grep GNU_RELRO > /dev/null && $READELF -dW "$bin" | grep -w NOW > /dev/null ||
+        { echo "$bin lacks full RELRO"; exit 1; }
+      $READELF -lW "$bin" | grep -E 'GNU_STACK.* RW ' > /dev/null ||
+        { echo "$bin has an executable stack"; exit 1; }
+    done
+  '';
 in
 rustPlatform.buildRustPackage (
   common
+  // hardeningCheck
   // {
     cargoLock.lockFile = ../Cargo.lock;
     cargoTestFlags = [ "--lib" ];
