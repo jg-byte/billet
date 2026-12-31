@@ -30,7 +30,7 @@ updates:
 
   # "/" covers the workflows only. List each shared action that pins a version.
   - package-ecosystem: github-actions
-    directories: [/, /.github/actions/cargo-cache, /.github/actions/static]
+    directories: [/, /.github/actions/static]
     patterns: ["*"]
     multi-ecosystem-group: tooling
 

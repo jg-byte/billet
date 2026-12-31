@@ -106,7 +106,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Reuse compiled dependencies
-        uses: ./.github/actions/cargo-cache
+        uses: jg-byte/actions/cargo-cache@e00d96d8a9660f4a5ca73b72ee61e09d24a63e35
       - name: Check formatting
         run: |
           cargo fmt --all -- --check || {
@@ -133,7 +133,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Reuse compiled dependencies
-        uses: ./.github/actions/cargo-cache
+        uses: jg-byte/actions/cargo-cache@e00d96d8a9660f4a5ca73b72ee61e09d24a63e35
       - name: Run the tests
         run: make test
       - name: Check the example policies
@@ -155,7 +155,7 @@ jobs:
         shell: bash
         run: sudo install -d -m 755 -o "$USER" "$CARGO_TARGET_DIR"
       - name: Reuse compiled dependencies
-        uses: ./.github/actions/cargo-cache
+        uses: jg-byte/actions/cargo-cache@e00d96d8a9660f4a5ca73b72ee61e09d24a63e35
         with:
           target: /srv/billet-target
       - name: Run the tests as root
