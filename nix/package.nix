@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 {
+  buildPackages,
+  craneLib ? null,
   lib,
   rustPlatform,
   stdenv,
@@ -18,6 +20,7 @@ let
       fileset = lib.fileset.unions [
         ../Cargo.toml
         ../Cargo.lock
+        ../scripts/kernel-vm-init.rs
         (rustSource ../src)
         (rustSource ../tests)
         # Tests read the example configurations. Prose edits need no rebuild.
@@ -40,9 +43,10 @@ let
       "-C link-arg=-Wl,-z,relro,-z,now,-z,noexecstack"
     ];
 
-    # Each build runs in a differently named directory. Keep it out of the binary.
-    preConfigure = ''
-      export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$NIX_BUILD_TOP=/build"
+    # Cargo fingerprints RUSTFLAGS. Pass the per-build path directly to
+    # rustc so Crane can reuse dependencies compiled in a different directory.
+    env.RUSTC_WRAPPER = buildPackages.writeShellScript "billet-rustc" ''
+      exec "$@" "--remap-path-prefix=$NIX_BUILD_TOP=/build"
     '';
 
     meta = {
@@ -66,11 +70,26 @@ let
     done
   '';
 in
-rustPlatform.buildRustPackage (
-  common
-  // hardeningCheck
-  // {
-    cargoLock.lockFile = ../Cargo.lock;
-    cargoTestFlags = [ "--lib" ];
-  }
-)
+if craneLib == null then
+  rustPlatform.buildRustPackage (
+    common
+    // hardeningCheck
+    // {
+      cargoLock.lockFile = ../Cargo.lock;
+      cargoTestFlags = [ "--lib" ];
+    }
+  )
+else
+  craneLib.buildPackage (
+    common
+    // hardeningCheck
+    // {
+      cargoArtifacts = craneLib.buildDepsOnly (
+        common
+        // {
+          buildPhaseCargoCommand = "cargoWithProfile build --locked";
+        }
+      );
+      cargoTestExtraArgs = "--lib";
+    }
+  )

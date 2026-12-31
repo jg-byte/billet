@@ -1,0 +1,33 @@
+name: Build the Billet release archive
+description: Run the Nix checks and return the tested archive.
+outputs:
+  archive:
+    description: Local path to the native Linux tarball
+    value: ${{ steps.build.outputs.archive }}
+runs:
+  using: composite
+  steps:
+    - name: Require rootless Podman
+      uses: ./.github/actions/rootless
+    - name: Restore the Nix store
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/nix
+        key: nix-user-${{ runner.arch }}-${{ hashFiles('scripts/ci-nix.sh') }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'rust-toolchain.toml') }}
+        # After an update, start from the store that main saved before it.
+        restore-keys: nix-user-${{ runner.arch }}-${{ hashFiles('scripts/ci-nix.sh') }}-
+    - name: Check the archive and locate its store path
+      id: build
+      shell: bash
+      run: |
+        bash scripts/ci-nix.sh flake check -L
+        archive=$(bash scripts/ci-nix.sh path-info .#archive)
+        test -s "$RUNNER_TEMP$archive"
+        echo "archive=$RUNNER_TEMP$archive" >> "$GITHUB_OUTPUT"
+    - name: Save the Nix store
+      if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/nix
+        key: ${{ steps.cache.outputs.cache-primary-key }}

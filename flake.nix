@@ -6,6 +6,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
+    crane.url = "github:ipetkov/crane";
     rust-overlay.url = "github:oxalica/rust-overlay";
 
     flake-parts.inputs.nixpkgs-lib.follows = "nixpkgs";
@@ -30,18 +31,28 @@
               rustc = rust;
               cargo = rust;
             };
+
+            craneLib = (inputs.crane.mkLib final).overrideToolchain (
+              pkgs: pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml
+            );
+            binary = inputs.self.lib.packageFor final { inherit rustPlatform craneLib; };
           in
           {
             billet-rust = rust;
             billet-rustPlatform = rustPlatform;
 
-            billet = inputs.self.lib.packageFor final { inherit rustPlatform; };
+            billet =
+              if final.stdenv.hostPlatform.isStatic then
+                final.callPackage ./nix/release.nix { inherit binary craneLib; }
+              else
+                binary;
           };
 
         lib.packageFor =
           pkgs:
           {
             rustPlatform ? pkgs.rustPlatform,
+            craneLib ? null,
           }:
           let
             manifest = builtins.fromTOML (builtins.readFile ./Cargo.toml);
@@ -52,7 +63,7 @@
           assert pkgs.lib.assertMsg
             (actualRust == "unknown" || pkgs.lib.versionAtLeast actualRust requiredRust)
             "billet requires rustc >= ${requiredRust}, but selected rustPlatform provides rustc ${actualRust}";
-          pkgs.callPackage ./nix/package.nix { inherit rustPlatform; };
+          pkgs.callPackage ./nix/package.nix { inherit rustPlatform craneLib; };
       };
 
       perSystem =
@@ -68,6 +79,19 @@
 
           package = pkgs.billet;
           staticPackage = pkgs.pkgsStatic.billet;
+          name = "billet-${system}";
+          archive = pkgs.runCommand "${name}.tar.gz" { } ''
+            test -x ${staticPackage}/bin/billet
+            test -s ${staticPackage}/share/doc/billet/THIRD_PARTY_NOTICES/index.txt
+            tar --sort=name --mtime=@0 --owner=0 --group=0 --mode=u+rwX,go+rX,go-w \
+              -C ${staticPackage} --transform='s,^,${name}/,' -cf - bin share | gzip -n > "$out"
+
+            # Check what users extract against the tested output.
+            tar -xzf "$out"
+            test -x ${name}/bin/billet
+            diff -r ${staticPackage}/bin ${name}/bin
+            diff -r ${staticPackage}/share ${name}/share
+          '';
         in
         {
           packages.default = package;
@@ -75,7 +99,8 @@
           packages.static = staticPackage;
 
           # The rust CI job builds and tests the glibc build; check only what releases ship.
-          checks.static = staticPackage;
+          packages.archive = archive;
+          checks.archive = archive;
 
           devShells.default = pkgs.mkShell {
             packages = with pkgs; [

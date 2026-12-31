@@ -1,10 +1,16 @@
-name: Cache cleanup
+name: Pull request cleanup
 
 on:
-  pull_request:
+  # Use the base workflow only. Never run code from the pull request here.
+  pull_request_target:
     types: [closed]
 
 permissions: {}
+
+# Cancel the entire CI run even if the cache deletion job is skipped.
+concurrency:
+  group: ci-pull_request-${{ github.event.number }}
+  cancel-in-progress: true
 
 jobs:
   delete:
