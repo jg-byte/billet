@@ -78,8 +78,17 @@ Billet needs the privileges for the setup the policy requests.
 - Linux 6.12 or later, with seccomp and Landlock
 - 64-bit only: x86-64 or ARM64
 
-Download a binary from the [latest release](https://github.com/jg-byte/billet/releases/latest),
-or install from source with [Rust 1.100.1 or later](Cargo.toml):
+Download the archive for your architecture from the [releases page](https://github.com/jg-byte/billet/releases).
+Each `billet-<arch>-linux.tar.gz` includes `bin/billet` and the license notices
+under `share/doc/billet/THIRD_PARTY_NOTICES/`. On x86-64, run
+
+```sh
+tar -xzf billet-x86_64-linux.tar.gz
+billet-x86_64-linux/bin/billet --help
+```
+
+For v0.2.0 and earlier, download the standalone binary. To install from
+source with [Rust 1.100.1 or later](Cargo.toml), run
 
 ```sh
 cargo install --locked --git https://github.com/jg-byte/billet

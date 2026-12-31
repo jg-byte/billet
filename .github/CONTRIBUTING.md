@@ -82,13 +82,14 @@ workflows themselves. So does every push to `main` that changes more than
 documentation. The run's summary page lists failed and skipped tests, and failures
 are marked on the changed files. Compiled dependencies are reused between runs.
 
-Pull requests that change the flake, `nix/`, the Rust version or the dependencies
-also run the [Nix build](workflows/nix.yml). Check it before merging: it is not
-part of the required status.
+[Path filters](../scripts/pr_checks.py) select additional checks for each
+pull request. Changes to Nix, the toolchain, dependencies, license inputs or
+release packaging require the [Nix build](workflows/nix.yml) to pass. A new
+push or a closed pull request cancels outstanding checks for that pull request.
 
 [Full checks](workflows/full.yml) run every Monday, on manual runs and before
 releases. They add Nix and Kani. Pull requests that change the
-Kani container or scripts run Kani too. Container jobs require rootless Podman.
+Kani container, scripts or proof harness run Kani too. Container jobs require rootless Podman.
 Only `main` saves the Nix store and verifier image; the Nix build of a pull
 request starts from the store that `main` saved.
 
@@ -98,12 +99,20 @@ Actions weekly and on relevant changes.
 
 ## Releases
 
-Run `nix build .#static` to build static musl binaries in `result/bin/`.
-For releases with binaries, verify each download before installing it.
-For example, to verify `billet` on x86-64, run
+Run `nix build .#static` for the tested musl binary in `result/bin/` and
+notices in `result/share/doc/billet/THIRD_PARTY_NOTICES/`. Crane caches the
+dependencies separately from the binary. The packaging step runs
+[cargo-about](https://github.com/EmbarkStudios/cargo-about) offline against
+the vendored sources. It checks both release targets against `cargo tree`
+and includes musl and Rust standard library notices. Review new license
+terms before changing [about.toml](../about.toml) or [deny.toml](../deny.toml).
+
+Run `nix build .#archive` to build the native release archive. The build
+compares the extracted files with the static package. Verify a published
+archive before extracting it.
 
 ```sh
-gh attestation verify billet-x86_64-linux --repo jg-byte/billet
+gh attestation verify billet-x86_64-linux.tar.gz --repo jg-byte/billet
 ```
 
 To cut a release, increase the package version in `Cargo.toml` using
@@ -115,5 +124,5 @@ the Actions menu or with `gh workflow run release.yml --ref main`. The workflow
 runs the full CI suite on that commit before tagging it as `vX.Y.Z`. It can
 reuse a matching tag and never moves an existing tag.
 
-Public releases require the static Linux binaries and provenance bundles for
+Public releases require the verified Linux archives and provenance bundles for
 both x86-64 and ARM64. Private releases include source and generated notes only.

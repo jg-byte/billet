@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ci-${{ github.event_name }}-${{ github.event.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -31,12 +31,21 @@ jobs:
     name: Lint and test scripts and workflows
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      codeql: ${{ steps.scope.outputs.codeql }}
+      deny: ${{ steps.scope.outputs.deny }}
+      nix: ${{ steps.scope.outputs.nix }}
+      kani: ${{ steps.scope.outputs.kani }}
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+      - name: Select additional pull request checks
+        id: scope
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/pr_checks.py >> "$GITHUB_OUTPUT"
       - name: Validate the version
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^' || github.event.before }}
@@ -60,8 +69,32 @@ jobs:
           shellcheck scripts/*.sh
           python3 -m py_compile scripts/*.py
           python3 scripts/test-test-report.py
+          python3 scripts/test-pr-checks.py
+          python3 scripts/test-notices.py
           "$RUNNER_TEMP/actionlint"
           python3 -m json.tool docs/spec.schema.json > /dev/null
+
+  deny:
+    needs: scripts
+    if: needs.scripts.outputs.deny == 'true'
+    uses: ./.github/workflows/deny.yml
+
+  codeql:
+    needs: scripts
+    if: needs.scripts.outputs.codeql == 'true'
+    uses: ./.github/workflows/scan.yml
+
+  nix:
+    needs: scripts
+    if: needs.scripts.outputs.nix == 'true'
+    uses: ./.github/workflows/nix.yml
+
+  proofs:
+    needs: scripts
+    if: needs.scripts.outputs.kani == 'true'
+    uses: ./.github/workflows/full.yml
+    with:
+      skip-nix: true
 
   lint:
     name: Check formatting, lints and documentation
@@ -134,13 +167,16 @@ jobs:
   check:
     name: All required checks passed
     if: always()
-    needs: [scripts, lint, tests, root]
+    needs: [scripts, lint, tests, root, nix]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every check to pass
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          RESULTS: >-
+            ${{ needs.scripts.result }} ${{ needs.lint.result }}
+            ${{ needs.tests.result }} ${{ needs.root.result }}
+            ${{ needs.scripts.outputs.nix == 'true' && needs.nix.result || '' }}
         run: |
           echo "$RESULTS"
           for result in $RESULTS; do [[ "$result" == success ]]; done
