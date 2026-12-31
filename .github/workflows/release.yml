@@ -74,7 +74,7 @@ jobs:
           persist-credentials: false
       - name: Check the native release archive
         id: package
-        uses: ./.github/actions/static
+        uses: jg-byte/actions/nix-archive@3fafd55abf790ad36d6c27b3e5f9476d7a5f48cd
       - name: Stage the tested archive
         env:
           ARCHIVE: ${{ steps.package.outputs.archive }}
