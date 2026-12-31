@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Prefer MIT for dual-licensed crates. The project license is shipped separately.
+accepted = ["MIT", "Apache-2.0", "BSD-2-Clause", "Unicode-3.0"]
+ignore-dev-dependencies = true
+
+[private]
+ignore = true

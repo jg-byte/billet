@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 {
+  craneLib ? null,
   lib,
   rustPlatform,
   stdenv,
@@ -18,6 +19,7 @@ let
       fileset = lib.fileset.unions [
         ../Cargo.toml
         ../Cargo.lock
+        ../scripts/kernel-vm-init.rs
         (rustSource ../src)
         (rustSource ../tests)
         # Tests read the example configurations. Prose edits need no rebuild.
@@ -66,11 +68,26 @@ let
     done
   '';
 in
-rustPlatform.buildRustPackage (
-  common
-  // hardeningCheck
-  // {
-    cargoLock.lockFile = ../Cargo.lock;
-    cargoTestFlags = [ "--lib" ];
-  }
-)
+if craneLib == null then
+  rustPlatform.buildRustPackage (
+    common
+    // hardeningCheck
+    // {
+      cargoLock.lockFile = ../Cargo.lock;
+      cargoTestFlags = [ "--lib" ];
+    }
+  )
+else
+  craneLib.buildPackage (
+    common
+    // hardeningCheck
+    // {
+      cargoArtifacts = craneLib.buildDepsOnly (
+        common
+        // {
+          buildPhaseCargoCommand = "cargoWithProfile build --locked";
+        }
+      );
+      cargoTestExtraArgs = "--lib";
+    }
+  )
