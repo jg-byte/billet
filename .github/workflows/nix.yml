@@ -17,4 +17,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Test the release archive
-        uses: ./.github/actions/static
+        uses: jg-byte/actions/nix-archive@3fafd55abf790ad36d6c27b3e5f9476d7a5f48cd

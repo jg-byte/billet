@@ -14,7 +14,9 @@ class PullRequestChecks(unittest.TestCase):
             "about.toml": {"nix", "deny"},
             "LICENSE": {"nix"},
             "scripts/notices.py": {"nix"},
-            ".github/actions/static/action.yml": {"nix", "codeql"},
+            ".github/workflows/nix.yml": {"nix", "codeql"},
+            ".github/workflows/full.yml": {"kani", "codeql"},
+            "scripts/kani.sh": {"kani"},
             ".github/workflows/release.yml": {"nix", "codeql"},
             "src/seccomp/filter/proofs.rs": {"kani", "codeql"},
         }
