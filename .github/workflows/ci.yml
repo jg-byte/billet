@@ -54,24 +54,13 @@ jobs:
             git show "$BASE:Cargo.toml" > "$RUNNER_TEMP/base-Cargo.toml"
             python3 scripts/check-version.py "$RUNNER_TEMP/base-Cargo.toml"
           fi
-      - name: Download actionlint and verify its checksum
-        env:
-          VERSION: 1.7.12
-          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -o actionlint.tar.gz \
-            "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
-          echo "$SHA256  actionlint.tar.gz" | sha256sum --check
-          tar -xzf actionlint.tar.gz actionlint
+      - uses: jg-byte/actions/actionlint@3fafd55abf790ad36d6c27b3e5f9476d7a5f48cd
       - name: Lint and test
         run: |
           shellcheck scripts/*.sh
           python3 -m py_compile scripts/*.py
-          python3 scripts/test-test-report.py
           python3 scripts/test-pr-checks.py
           python3 scripts/test-notices.py
-          "$RUNNER_TEMP/actionlint"
           python3 -m json.tool docs/spec.schema.json > /dev/null
 
   deny:
@@ -106,7 +95,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Reuse compiled dependencies
-        uses: jg-byte/actions/cargo-cache@e00d96d8a9660f4a5ca73b72ee61e09d24a63e35
+        uses: jg-byte/actions/cargo-cache@3fafd55abf790ad36d6c27b3e5f9476d7a5f48cd
       - name: Check formatting
         run: |
           cargo fmt --all -- --check || {
@@ -133,7 +122,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Reuse compiled dependencies
-        uses: jg-byte/actions/cargo-cache@e00d96d8a9660f4a5ca73b72ee61e09d24a63e35
+        uses: jg-byte/actions/cargo-cache@3fafd55abf790ad36d6c27b3e5f9476d7a5f48cd
+      - uses: jg-byte/actions/cargo-test@3fafd55abf790ad36d6c27b3e5f9476d7a5f48cd
       - name: Run the tests
         run: make test
       - name: Check the example policies
@@ -155,9 +145,10 @@ jobs:
         shell: bash
         run: sudo install -d -m 755 -o "$USER" "$CARGO_TARGET_DIR"
       - name: Reuse compiled dependencies
-        uses: jg-byte/actions/cargo-cache@e00d96d8a9660f4a5ca73b72ee61e09d24a63e35
+        uses: jg-byte/actions/cargo-cache@3fafd55abf790ad36d6c27b3e5f9476d7a5f48cd
         with:
           target: /srv/billet-target
+      - uses: jg-byte/actions/cargo-test@3fafd55abf790ad36d6c27b3e5f9476d7a5f48cd
       - name: Run the tests as root
         # sudo needs a shell without no_new_privs.
         shell: bash

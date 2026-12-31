@@ -23,4 +23,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Check dependencies
-        uses: jg-byte/actions/cargo-deny@e00d96d8a9660f4a5ca73b72ee61e09d24a63e35
+        uses: jg-byte/actions/cargo-deny@3fafd55abf790ad36d6c27b3e5f9476d7a5f48cd

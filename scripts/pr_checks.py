@@ -14,13 +14,14 @@ def checks(paths):
             jobs.update(["codeql", "deny", "nix"])
         if path in {"deny.toml", "about.toml", ".github/workflows/deny.yml"}:
             jobs.add("deny")
-        if path.startswith(("nix/", ".github/actions/static/", ".github/actions/rootless/")) or path in {
+        if path.startswith("nix/") or path in {
             "flake.nix", "flake.lock", "LICENSE", "about.toml", "rust-toolchain.toml",
-            "scripts/ci-nix.sh", "scripts/notices.py", "scripts/test-notices.py",
+            "scripts/notices.py", "scripts/test-notices.py",
             ".github/workflows/nix.yml", ".github/workflows/release.yml",
         }:
             jobs.add("nix")
-        if path.startswith(("scripts/kani", "scripts/Containerfile.")) or path in {
+        if path in {
+            "scripts/kani.sh",
             ".github/workflows/full.yml", "src/seccomp/filter/proofs.rs",
         }:
             jobs.add("kani")

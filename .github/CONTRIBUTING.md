@@ -22,10 +22,9 @@ make test
 make check-examples
 ```
 
-`make test` lists what it skipped, shows each failure with the command to run it
-again, and ends with a table. To run one test, use `cargo test NAME`. A test that
-lacks privileges prints `ok` there: add `-- --show-output` to see why it was
-skipped.
+`make test` uses Cargo's native output. Run `cargo test NAME -- --show-output`
+to see why a test skipped a privileged operation. CI reports skipped tests
+separately and includes rerun commands for failures.
 
 Run `make miri` with nightly Rust and the Miri component for the library's
 memory and policy checks. Keep validation independent of Linux syscalls
@@ -38,10 +37,12 @@ When modifying the seccomp planner (`src/seccomp/filter.rs`), also run:
 make kani
 ```
 
-`make kani` needs Podman and runs one solver at a time to limit memory use. Set
-`CONTAINER_ENGINE=docker` to use Docker, `KANI_JOBS` to run more solvers and
-`KANI_MEMORY_LIMIT` to cap the container's memory. To run one proof, use
-`./scripts/kani.sh --harness NAME`. The comment on each proof states its limits.
+`make kani` requires Git, Python 3.11 or later and Podman. The first run
+caches the [Kani runner](https://github.com/jg-byte/actions/tree/main/kani)
+pinned in [full.yml](workflows/full.yml). Run one proof with
+`./scripts/kani.sh --harness NAME`. Set `CONTAINER_ENGINE=docker` to use
+Docker, `KANI_JOBS` to run more than one solver or `KANI_MEMORY_LIMIT` to
+cap container memory.
 
 ### Privileged tests
 
@@ -88,10 +89,11 @@ release packaging require the [Nix build](workflows/nix.yml) to pass. A new
 push or a closed pull request cancels outstanding checks for that pull request.
 
 [Full checks](workflows/full.yml) run every Monday, on manual runs and before
-releases. They add Nix and Kani. Pull requests that change the
-Kani container, scripts or proof harness run Kani too. Container jobs require rootless Podman.
-Only `main` saves the Nix store and verifier image; the Nix build of a pull
-request starts from the store that `main` saved.
+releases. They add Nix and Kani.
+Pull requests run Kani for changes to the launcher, proof harness or full
+workflow.
+Container jobs require rootless Podman. Pull requests can restore the Nix
+store and verifier image from `main`. Only `main` writes these caches.
 
 [Dependency checks](workflows/deny.yml) run daily and on dependency changes.
 In public repositories, [CodeQL](workflows/codeql.yml) scans Rust and GitHub
