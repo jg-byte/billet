@@ -1,36 +1,41 @@
 version: 2
 
-# One pull request a week with every update. Security fixes come separately.
 multi-ecosystem-groups:
-  weekly:
+  tooling:
     schedule:
       interval: weekly
 
 updates:
   - package-ecosystem: cargo
     directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: weekly
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        patterns: ["*"]
+
+  - package-ecosystem: nix
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      flake-inputs:
+        patterns: ["*"]
 
   # The Rust version that CI and releases use.
   - package-ecosystem: rust-toolchain
     directory: /
     patterns: ["*"]
-    multi-ecosystem-group: weekly
-
-  - package-ecosystem: nix
-    directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: weekly
+    multi-ecosystem-group: tooling
 
   # "/" covers the workflows only. List each shared action that pins a version.
   - package-ecosystem: github-actions
     directories: [/, /.github/actions/cargo-cache, /.github/actions/static]
     patterns: ["*"]
-    multi-ecosystem-group: weekly
+    multi-ecosystem-group: tooling
 
   # Base images of scripts/Containerfile.kani. Kani itself is updated by hand.
   - package-ecosystem: docker
     directory: /scripts
     patterns: ["*"]
-    multi-ecosystem-group: weekly
+    multi-ecosystem-group: tooling
