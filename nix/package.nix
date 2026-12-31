@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 {
+  buildPackages,
   craneLib ? null,
   lib,
   rustPlatform,
@@ -42,9 +43,10 @@ let
       "-C link-arg=-Wl,-z,relro,-z,now,-z,noexecstack"
     ];
 
-    # Each build runs in a differently named directory. Keep it out of the binary.
-    preConfigure = ''
-      export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$NIX_BUILD_TOP=/build"
+    # Cargo fingerprints RUSTFLAGS. Pass the per-build path directly to
+    # rustc so Crane can reuse dependencies compiled in a different directory.
+    env.RUSTC_WRAPPER = buildPackages.writeShellScript "billet-rustc" ''
+      exec "$@" "--remap-path-prefix=$NIX_BUILD_TOP=/build"
     '';
 
     meta = {
